@@ -373,6 +373,12 @@ def _wave5(t):
         from . import speech_text
         return speech_text.edit_pronunciations()
 
+    m = re.fullmatch(r"(?:(dont|don't|do not|stop) )?(?:start|launch|open|run) (?:yourself |jarvis |you )?"
+                     r"(?:when i (?:sign|log) in|with windows|at (?:startup|start up|sign in|login))", t)
+    if m:
+        from . import tools
+        return tools.run("start_with_windows", {"on": not m.group(1)})[0] if "start_with_windows" in tools.TOOLS else None
+
     # trigger phrases and the routine spotter
     if re.fullmatch(r"(?:edit|open|change) (?:my |the )?triggers?(?: file| phrases?)?|add a trigger(?: phrase)?", t):
         return triggers.trigger_phrases("edit")

@@ -18,6 +18,18 @@ from rich.console import Console
 from rich.markdown import Markdown
 from rich.panel import Panel
 
+# The watchdog (jarvis/supervisor.py): for the HUD, this process just starts Jarvis as a second process and restarts
+# him if he crashes. It's decided here, before the rest of Jarvis loads, so the watchdog itself stays tiny.
+if __name__ == "__main__":
+    _WANTS_HUD = not any(a.split("=")[0] in ("--text", "--speak", "--voice", "--connect-google", "--connect-spotify",
+                                             "--connect", "-h", "--help") for a in sys.argv[1:])
+    from jarvis import supervisor as _supervisor
+    if _WANTS_HUD and _supervisor.enabled() and not _supervisor.is_child() and os.getenv("ANTHROPIC_API_KEY"):
+        _console = Console()
+        _code = _supervisor.run(sys.argv[1:], _console)
+        _console.print("[cyan]JARVIS offline.[/]")
+        sys.exit(_code)
+
 from jarvis import config, tools
 from jarvis.brain import Brain
 
@@ -292,6 +304,7 @@ def main():
         console.print("[bold red]No ANTHROPIC_API_KEY found.[/] Open the .env file and paste your key in "
                       "(get one at https://console.anthropic.com/settings/keys).")
         sys.exit(1)
+    from jarvis import supervisor
     try:
         if args.voice:
             voice_mode()
@@ -301,6 +314,9 @@ def main():
             hud_mode(args.port, not args.no_browser)
     except KeyboardInterrupt:
         pass
+    except Exception as e:  # a crash: write down what happened, so the watchdog can say why it restarted him
+        supervisor.record_crash(e)
+        raise
     console.print("[cyan]JARVIS offline.[/]")
 
 

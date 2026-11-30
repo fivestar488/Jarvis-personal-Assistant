@@ -255,6 +255,14 @@ def _check_disk():
     return WARN, "Disk space", f"only {free:.1f} GB free", "Free up some space: speech and offline models need a few GB."
 
 
+def _check_autostart():
+    from . import autostart, supervisor
+    restart = "restarts by itself after a crash" if supervisor.enabled() else "crash restart is off (JARVIS_AUTO_RESTART)"
+    if autostart.enabled():
+        return OK, "Start with Windows", f"on; {restart}", ""
+    return WARN, "Start with Windows", f"off (optional); {restart}", "Press START WITH WINDOWS below, or say 'start Jarvis when I sign in'."
+
+
 def _check_errors():
     """Problems that keep happening in the background (from data/errors.log)."""
     recent = log.recent(24)
@@ -277,7 +285,7 @@ def run(inside_jarvis=False):
         return results  # without the components or settings, the rest can't be checked
     checks = [_check_internet, _check_claude, _check_voice, _check_speakers, _check_microphone, _check_camera,
               _check_google, _check_spotify, _check_telegram, _check_offline, _check_tailscale, _check_disk,
-              _check_errors]
+              _check_errors, _check_autostart]
     for check in checks:
         try:
             results.append(check())

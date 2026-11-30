@@ -47,6 +47,8 @@ You'll need a Claude API key. Get one at https://console.anthropic.com/settings/
 **3. Start Jarvis.** Double-click **`jarvis.bat`**, then press **SETUP** in the HUD (top right, on the PC only).
 - It shows every part of Jarvis with a green, amber or red light, and plain-English steps for anything not done yet.
 - Buttons save your Spotify Client ID or Telegram token into `.env`, take your Google OAuth JSON file (just drag and drop it), and sign you in to Google or Spotify.
+- **START WITH WINDOWS** (or say "start Jarvis when I sign in") puts a shortcut in your Startup folder, so Jarvis is ready whenever you sign in. "Don't start with Windows" removes it.
+- **If Jarvis crashes, he restarts by himself** within seconds (the HUD window just reconnects), and you get a Telegram message and phone notification saying what went wrong. After 3 crashes in 10 minutes he stops trying and tells you, rather than looping. `JARVIS_AUTO_RESTART=off` turns this off.
 
 **Need help?** Open Claude, at claude.ai or Claude Code in this folder, and give it **`HANDOFF.md`**. It explains how Jarvis is set up and how to fix common problems.
 
@@ -482,6 +484,7 @@ Free instant answers work in every mode, with or without credit. They cover the 
   - It checks the API key and credit, internet, voice, speakers, microphone, webcam, Google, Spotify, Telegram, offline mode, the phone link and disk space.
   - It also reports background hiccups recorded in `data/errors.log`.
   - Anything wrong comes with a plain-English fix.
+- **Jarvis restarted by himself, or keeps crashing?** The watchdog writes what went wrong to `data/crash.log`. Send its last few lines along when asking for help.
 - **Mic not working?** Double-click **`fix-mic.bat`**. It checks Windows' microphone privacy settings, the internet connection to the speech service, whether Edge has blocked the mic for Jarvis, and whether a microphone is plugged in. It fixes what it can and tells you how to fix the rest.
 - **Edge's speech recognition fails:** the HUD normally uses Edge's built-in speech recognition. If that isn't available on a PC (Edge's online speech service blocked, or a browser like Opera), Jarvis switches to **his own** automatically. The browser records you, and Whisper turns it into text on the PC. The first time, this downloads about 75 MB, and each command then takes a second or two longer to send. If he mishears you, set `JARVIS_HUD_WHISPER_MODEL=base.en` in `.env`.
 - **Google stops working after about a week:** while your Google app is in "Testing", Google signs Jarvis out about once a week (every 7 days). Run `jarvis.bat --connect-google` again, or sign in from **SETUP**.

@@ -50,6 +50,7 @@ ACTIONS = {
                 {"id": "spotify_connect", "label": "SIGN IN"}],
     "Telegram": [{"id": "telegram_token", "label": "SAVE", "input": "password", "placeholder": "Bot token from @BotFather"}],
     "Voice": [{"id": "local_voice_on", "label": "ALL-LOCAL VOICE"}, {"id": "local_voice_off", "label": "ONLINE VOICE"}],
+    "Start with Windows": [{"id": "autostart_on", "label": "START WITH WINDOWS"}, {"id": "autostart_off", "label": "DON'T"}],
     "Claude API": [{"id": "api_key", "label": "SAVE", "input": "password", "placeholder": "sk-ant-..."}],
 }
 
@@ -132,6 +133,9 @@ def act(action, value=""):
             return "That doesn't look like a Claude API key (it starts with sk-ant-)."
         env_set("ANTHROPIC_API_KEY", value)
         return "Saved. Restart Jarvis to use the new key."
+    if action in ("autostart_on", "autostart_off"):
+        from . import tools
+        return tools.run("start_with_windows", {"on": action == "autostart_on"})[0]
     if action in ("local_voice_on", "local_voice_off"):
         from . import tools
         return tools.run("all_local_voice", {"on": action == "local_voice_on"})[0]

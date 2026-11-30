@@ -734,7 +734,7 @@ from . import (boards, cliphistory, commute, credit, dailynote, desktop, filesea
                google_tools, hologram, journal, meals, memory_tidy, minutes, modes, packages, perimeter, personality,
                planner, pointer, protocols, routines, scanner, security, spend, spotify_tools, standing,
                subscriptions, tour, trips, tutor, undo, vitals, wakeword, watchers, wrap,
-               deskcards, mcp_client, media, screen_agent, spotter, standup, triggers)  # (importing them registers their tools)
+               autostart, deskcards, mcp_client, media, screen_agent, spotter, standup, triggers)  # (importing them registers their tools)
 
 
 def _load_local_extensions():
