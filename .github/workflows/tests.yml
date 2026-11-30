@@ -30,8 +30,10 @@ jobs:
       - name: Check every Python file compiles and has no undefined names
         run: |
           python -m compileall -q jarvis jarvis.py
-          python -m pyflakes jarvis jarvis.py tests | Select-String -NotMatch "imported but unused|redefinition of unused|unable to detect undefined names" | Tee-Object -Variable problems
-          if ($problems) { exit 1 }
+          $out = python -m pyflakes jarvis jarvis.py tests
+          $problems = $out | Select-String -NotMatch "imported but unused|redefinition of unused|unable to detect undefined names"
+          if ($problems) { $problems; exit 1 }
+          exit 0  # (pyflakes exits 1 for the harmless unused-import notes filtered out above)
       - name: Check the HUD's JavaScript
         run: Get-ChildItem web/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE) { exit 1 } }
       - name: Run the tests
