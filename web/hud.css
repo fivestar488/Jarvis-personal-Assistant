@@ -1007,7 +1007,9 @@ body.holodesk .mic:not(.active) svg { fill: var(--glass-text); }
 
 /* ---------- the holodesk's hand model (holo.js): your hands outlined clearly over the camera ---------- */
 #desk-hands { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 82; pointer-events: none; display: none; }
-body.holodesk #desk-hands { display: block; }
+body.holodesk #desk-hands, body.hands-on-screen #desk-hands { display: block; }
+/* when your hands are drawn on the main screen, the little camera preview isn't needed */
+body.hands-on-screen #hand-cam { display: none !important; }
 /* while your hands are up, it's just you, the camera, the glass and your hands */
 body.holodesk .topbar, body.holodesk .console, body.holodesk #desk-pen { transition: opacity .5s ease; }
 body.holodesk.hands-up .topbar, body.holodesk.hands-up .console { opacity: 0; pointer-events: none; }

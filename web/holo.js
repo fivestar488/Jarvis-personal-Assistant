@@ -1290,14 +1290,30 @@ const Holo = (() => {
     scheduleDetect();
     const now = performance.now(), v = el.video;
     if (v.readyState < 2 || v.currentTime === hand.lastTime) return;
-    if (lowPowerOn() && now - hand.lastRun < 66) return;
+    // Hand tracking is the expensive part (much more than showing the camera). So: with no hand in view for a
+    // couple of seconds it only looks about 7 times a second, and goes back to full speed as soon as one appears.
+    const resting = now - (hand.lastSeen || 0) > 2000;
+    const gap = lowPowerOn() ? 66 : resting ? 140 : 0;
+    if (gap && now - hand.lastRun < gap) return;
     hand.lastRun = now;
     hand.lastTime = v.currentTime;
     let res;
-    try { res = hand.landmarker.detectForVideo(v, now); } catch { return; }
+    try { res = hand.landmarker.detectForVideo(trackingFrame(v), now); } catch { return; }
+    if (res.landmarks?.length) hand.lastSeen = now;
     track(res.landmarks || [], now);
     drawCam(res.landmarks || []);
     drawDeskHands(res.landmarks || []);
+  }
+
+  // The tracker only needs a small picture (it shrinks it to about 200 pixels inside anyway). On the holodesk the
+  // camera runs at 1280x720 for a sharp background, so it gets a 640-wide copy: less to copy around each frame.
+  function trackingFrame(v) {
+    if (v.videoWidth <= 640) return v;
+    const w = 640, h = Math.round(640 * v.videoHeight / v.videoWidth);
+    if (!hand.small) { hand.small = document.createElement("canvas"); hand.smallCtx = hand.small.getContext("2d", { alpha: false }); }
+    if (hand.small.width !== w || hand.small.height !== h) { hand.small.width = w; hand.small.height = h; }
+    hand.smallCtx.drawImage(v, 0, 0, w, h);
+    return hand.small;
   }
 
   // The cursors are drawn every screen refresh (60-144 times a second), gliding towards where the filtered hand
@@ -1549,7 +1565,6 @@ const Holo = (() => {
   // the video, so it's easy to see what Jarvis sees. A pinch lights up between thumb and finger. While your hands
   // are up, the top bar and the command line fade away so it's just you, the camera and the glass.
   const deskHands = { cv: null, ctx: null, prev: [], seenAt: 0 };
-  const TIPS = new Set([4, 8, 12, 16, 20]);
   function deskHandsCanvas() {
     if (deskHands.cv) return deskHands.cv;
     deskHands.cv = document.createElement("canvas");
@@ -1566,7 +1581,11 @@ const Holo = (() => {
     return deskHands.cv;
   }
   function drawDeskHands(landmarks) {
-    if (!document.body.classList.contains("holodesk")) {
+    // On the holodesk always; on the normal HUD whenever a hologram, a picture or a drawing is up, so your hands
+    // show right on the main screen where you're working (not just in the little camera preview)
+    const onScreen = document.body.classList.contains("holodesk") || isOpen || imgs.length > 0 || ink.on;
+    document.body.classList.toggle("hands-on-screen", onScreen);
+    if (!onScreen) {
       if (deskHands.ctx) deskHands.ctx.clearRect(0, 0, innerWidth, innerHeight);
       document.body.classList.remove("hands-up");
       return;
@@ -1588,42 +1607,131 @@ const Holo = (() => {
     deskHands.prev = hands;
     if (hands.length) deskHands.seenAt = now;
     document.body.classList.toggle("hands-up", now - deskHands.seenAt < 1500);
-    for (const pts of hands) {
-      const size = Math.hypot(pts[0].x - pts[9].x, pts[0].y - pts[9].y) || 80;
-      const w = clamp(size / 22, 2.5, 6);
-      // the palm, filled very faintly
-      ctx.beginPath();
-      [0, 1, 5, 9, 13, 17].forEach((i, n) => (n ? ctx.lineTo(pts[i].x, pts[i].y) : ctx.moveTo(pts[i].x, pts[i].y)));
-      ctx.closePath();
-      ctx.fillStyle = "rgba(255, 255, 255, 0.07)";
-      ctx.fill();
-      // bones: a soft glow underneath, a crisp white line on top
-      ctx.lineCap = ctx.lineJoin = "round";
-      for (const [glow, width, colour] of [[18, w * 2.4, "rgba(170, 220, 255, 0.28)"], [6, w, "rgba(255, 255, 255, 0.95)"]]) {
-        ctx.shadowColor = "rgba(150, 210, 255, 0.9)"; ctx.shadowBlur = glow;
-        ctx.strokeStyle = colour; ctx.lineWidth = width;
-        ctx.beginPath();
-        for (const [a, b] of BONES) { ctx.moveTo(pts[a].x, pts[a].y); ctx.lineTo(pts[b].x, pts[b].y); }
-        ctx.stroke();
+    const onDesk = document.body.classList.contains("holodesk");
+    for (let pts of hands) {
+      // On the normal HUD the camera is stretched across the whole screen, which would make your hands enormous:
+      // keep them a natural size, centred on the pinch point (where the cursor is). On the holodesk they're
+      // drawn true to size, right on top of your real hands.
+      // (HAND_SCALE makes them a little smaller than life, so they don't hide the pictures and holograms)
+      const size = Math.hypot(pts[0].x - pts[9].x, pts[0].y - pts[9].y) || 1, cap = innerHeight * 0.11;
+      const k = onDesk ? HAND_SCALE : Math.min(1, cap / size) * HAND_SCALE;
+      if (k !== 1) {
+        const cx = (pts[4].x + pts[8].x) / 2, cy = (pts[4].y + pts[8].y) / 2;
+        pts = pts.map((p) => ({ x: cx + (p.x - cx) * k, y: cy + (p.y - cy) * k }));
       }
-      // joints, with bigger fingertips
-      ctx.shadowBlur = 10;
-      for (let i = 0; i < pts.length; i++) {
-        ctx.beginPath();
-        ctx.arc(pts[i].x, pts[i].y, TIPS.has(i) ? w * 1.7 : w * 1.05, 0, Math.PI * 2);
-        ctx.fillStyle = TIPS.has(i) ? "#ffffff" : "rgba(235, 245, 255, 0.9)";
-        ctx.fill();
+      drawRealHand(ctx, pts);
+    }
+  }
+
+  // A realistic hand: a filled palm and tapered fingers (one shape), lit from above with soft shading, darker
+  // creases at the knuckles and pale fingernails, plus a soft shadow under it so it sits above the screen.
+  // Skin tone: localStorage "jarvis-hand-tone" (light, medium, tan, brown, dark), medium by default.
+  const HAND_SCALE = 0.85;  // the hands are drawn at 85% size (around the pinch point, so grabbing still lines up)
+  const HAND_TONES = { light: [246, 214, 190], medium: [222, 176, 140], tan: [192, 140, 100], brown: [150, 102, 70], dark: [102, 68, 46] };
+  const FINGERS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];
+  const FINGER_W = [0.30, 0.25, 0.26, 0.24, 0.20];  // base widths (of the palm length) for thumb .. little finger
+  let handLayer = null;
+  function handTone() {
+    let t = "medium";
+    try { t = localStorage.getItem("jarvis-hand-tone") || t; } catch {}
+    return HAND_TONES[t] || HAND_TONES.medium;
+  }
+  function drawRealHand(ctx, pts) {
+    const size = Math.hypot(pts[0].x - pts[9].x, pts[0].y - pts[9].y) || 80;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    const pad = size * 0.45;
+    x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+    const W = Math.ceil(x1 - x0), H = Math.ceil(y1 - y0);
+    if (W < 4 || H < 4 || W > 4000 || H > 4000) return;
+    handLayer ||= document.createElement("canvas");
+    if (handLayer.width < W || handLayer.height < H) { handLayer.width = Math.max(W, handLayer.width); handLayer.height = Math.max(H, handLayer.height); }
+    const c = handLayer.getContext("2d");
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, handLayer.width, handLayer.height);
+    c.translate(-x0, -y0);
+    const [r, g, b] = handTone();
+    const skin = `rgb(${r}, ${g}, ${b})`;
+    c.lineCap = c.lineJoin = "round";
+    // 1. the silhouette: palm (a rounded polygon) and each finger as tapered segments
+    const palm = [0, 1, 2, 5, 9, 13, 17];
+    c.fillStyle = c.strokeStyle = skin;
+    c.beginPath();
+    palm.forEach((i, n) => (n ? c.lineTo(pts[i].x, pts[i].y) : c.moveTo(pts[i].x, pts[i].y)));
+    c.closePath();
+    c.fill();
+    c.lineWidth = size * 0.26;
+    c.stroke();
+    // the heel of the hand, a little wider than the wrist point
+    c.beginPath(); c.arc(pts[0].x, pts[0].y, size * 0.2, 0, Math.PI * 2); c.fill();
+    FINGERS.forEach((f, k) => {
+      const base = FINGER_W[k] * size;
+      for (let j = 0; j < 3; j++) {
+        const a = pts[f[j]], q = pts[f[j + 1]];
+        c.lineWidth = base * (1 - j * 0.13);
+        c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(q.x, q.y); c.stroke();
       }
-      // a pinch: a bright ring between thumb and index finger
-      const pinch = Math.hypot(pts[4].x - pts[8].x, pts[4].y - pts[8].y) / size;
-      if (pinch < 0.45) {
-        const mx = (pts[4].x + pts[8].x) / 2, my = (pts[4].y + pts[8].y) / 2;
-        ctx.shadowBlur = 24; ctx.shadowColor = "rgba(160, 225, 255, 1)";
-        ctx.strokeStyle = `rgba(255, 255, 255, ${clamp(1.4 - pinch * 2.5, 0.35, 1)})`;
-        ctx.lineWidth = w;
-        ctx.beginPath(); ctx.arc(mx, my, w * 4, 0, Math.PI * 2); ctx.stroke();
+    });
+    // 2. shading, kept inside the hand: light from the top, darker towards the wrist and the edges
+    c.globalCompositeOperation = "source-atop";
+    const light = c.createLinearGradient(pts[12].x, pts[12].y - size * 0.3, pts[0].x, pts[0].y + size * 0.3);
+    light.addColorStop(0, "rgba(255, 245, 235, 0.28)");
+    light.addColorStop(0.55, "rgba(255, 240, 225, 0)");
+    light.addColorStop(1, "rgba(60, 30, 20, 0.28)");
+    c.fillStyle = light;
+    c.fillRect(x0, y0, W, H);
+    const centre = { x: (pts[0].x + pts[9].x) / 2, y: (pts[0].y + pts[9].y) / 2 };
+    const rim = c.createRadialGradient(centre.x, centre.y, size * 0.2, centre.x, centre.y, size * 1.4);
+    rim.addColorStop(0, "rgba(0, 0, 0, 0)");
+    rim.addColorStop(1, "rgba(50, 25, 15, 0.35)");
+    c.fillStyle = rim;
+    c.fillRect(x0, y0, W, H);
+    // knuckle creases
+    c.strokeStyle = `rgba(${r * 0.55 | 0}, ${g * 0.45 | 0}, ${b * 0.4 | 0}, 0.45)`;
+    FINGERS.forEach((f, k) => {
+      for (const j of [1, 2]) {
+        const p = pts[f[j]], n = pts[f[j + 1]], prev = pts[f[j - 1]];
+        const dx = n.x - prev.x, dy = n.y - prev.y, len = Math.hypot(dx, dy) || 1;
+        const half = FINGER_W[k] * size * 0.32 * (1 - j * 0.1);
+        c.lineWidth = Math.max(1, size * 0.012);
+        c.beginPath();
+        c.moveTo(p.x - (dy / len) * half, p.y + (dx / len) * half);
+        c.lineTo(p.x + (dy / len) * half, p.y - (dx / len) * half);
+        c.stroke();
       }
-      ctx.shadowBlur = 0;
+    });
+    // fingernails: pale, slightly shiny ovals near each tip, along the finger
+    FINGERS.forEach((f, k) => {
+      const tip = pts[f[3]], dip = pts[f[2]];
+      const ang = Math.atan2(tip.y - dip.y, tip.x - dip.x);
+      const nl = FINGER_W[k] * size * 0.36, nw = FINGER_W[k] * size * 0.26;
+      const cx = tip.x - Math.cos(ang) * nl * 0.55, cy = tip.y - Math.sin(ang) * nl * 0.55;
+      c.save();
+      c.translate(cx, cy); c.rotate(ang);
+      const nail = c.createLinearGradient(-nl, 0, nl, 0);
+      nail.addColorStop(0, `rgba(${Math.min(255, r + 25)}, ${Math.min(255, g + 30)}, ${Math.min(255, b + 35)}, 0.75)`);
+      nail.addColorStop(1, "rgba(255, 250, 245, 0.85)");
+      c.fillStyle = nail;
+      c.beginPath(); c.ellipse(0, 0, nl, nw, 0, 0, Math.PI * 2); c.fill();
+      c.restore();
+    });
+    c.globalCompositeOperation = "source-over";
+    // 3. onto the screen, with a soft shadow underneath
+    ctx.save();
+    ctx.shadowColor = "rgba(0, 0, 0, 0.45)"; ctx.shadowBlur = size * 0.25; ctx.shadowOffsetY = size * 0.08;
+    ctx.globalAlpha = document.body.classList.contains("holodesk") ? 0.92 : 0.97;
+    ctx.drawImage(handLayer, 0, 0, W, H, x0, y0, W, H);
+    ctx.restore();
+    // a pinch: a soft ring of light between thumb and index finger
+    const pinch = Math.hypot(pts[4].x - pts[8].x, pts[4].y - pts[8].y) / size;
+    if (pinch < 0.45) {
+      const mx = (pts[4].x + pts[8].x) / 2, my = (pts[4].y + pts[8].y) / 2;
+      ctx.save();
+      ctx.shadowBlur = 20; ctx.shadowColor = "rgba(170, 225, 255, 1)";
+      ctx.strokeStyle = `rgba(255, 255, 255, ${clamp(1.3 - pinch * 2.4, 0.3, 0.9)})`;
+      ctx.lineWidth = Math.max(2, size * 0.035);
+      ctx.beginPath(); ctx.arc(mx, my, size * 0.22, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
     }
   }
 
