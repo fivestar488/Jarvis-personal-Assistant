@@ -123,15 +123,33 @@ def run_pass(force=False):
     return s
 
 
+def offer_routine(text, name, apps):
+    """The routine spotter's offer: Approve saves a routine that opens these apps (made on the PC, no AI)."""
+    s = {"id": os.urandom(3).hex(), "text": text, "routine": {"name": name, "apps": apps},
+         "created": dt.datetime.now().isoformat(timespec="seconds"), "status": "pending"}
+    with _lock:
+        data = _load()
+        data["items"].append(s)
+        _save(data)
+    deliver and deliver(s)
+    return s
+
+
 def answer(suggestion_id, accept):
-    """Approve (sets the reminder) or dismiss a suggestion. Returns what happened, or None if it's not pending."""
+    """Approve (sets the reminder, or saves the offered routine) or dismiss a suggestion. Returns what happened, or
+    None if it's not pending."""
     from . import tools
     with _lock:
         data = _load()
         s = next((x for x in data["items"] if x["id"] == suggestion_id and x["status"] == "pending"), None)
         if not s:
             return None
-        if accept:
+        if accept and s.get("routine"):
+            from . import routines
+            s["status"] = "approved"
+            r = s["routine"]
+            result = routines.save_routine(r["name"], [{"tool": "open_application", "args": {"name": a}} for a in r["apps"]])
+        elif accept:
             if dt.datetime.fromisoformat(s["reminder"]["at"]) <= dt.datetime.now():
                 s["status"], result = "expired", "Too late for that one: the time has passed."
             else:

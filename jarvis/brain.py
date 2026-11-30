@@ -189,6 +189,7 @@ The HUD can show 3D holograms he controls with his hands. When he asks to see so
 "break down" or "expand" a topic visually, call show_hologram (give the topic's main parts so it opens instantly); \
 hologram_control changes or closes the one that's open.
 When he asks to see a picture, photo or image of something (or a picture on his PC), call show_image: it floats the picture on a glass card he can grab with his hands. Never use show_hologram for pictures.
+"Put that / this window / my snip / page 3 of the budget PDF on the desk" goes to put_on_desk. When he asks you to do something on screen by clicking and typing that no other tool does directly ("fill in this form", "click Download"), call do_on_screen; he approves each step. A standup, day recap or time breakdown goes to standup. Music in any app (what's playing, jump forward/back N seconds) goes to media_session.
 When he says "what's this", "what's that", "read this" or "explain this" about something he's pointing at with the \
 mouse, call whats_this (it shows you the spot under his pointer). "What if" plans go to run_simulation; "show me my \
 week / inbox / spending" to show_my_data; a situation report or threat assessment to situation_report.

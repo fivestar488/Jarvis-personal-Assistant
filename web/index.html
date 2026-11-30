@@ -39,6 +39,13 @@
     <span id="date"></span>
   </div>
   <div class="topbar-right">
+    <div id="np" hidden title="Playing on this PC (any app). Say &quot;skip 10 seconds&quot; or &quot;what's playing&quot;.">
+      <span class="np-eq"><i></i><i></i><i></i></span>
+      <span class="np-text"><b></b><small></small></span>
+      <button type="button" data-a="previous" title="Previous">&#9664;&#9664;</button>
+      <button type="button" data-a="playpause" title="Play / pause" class="np-pp">&#10074;&#10074;</button>
+      <button type="button" data-a="next" title="Next">&#9654;&#9654;</button>
+    </div>
     <button id="btn-phone" class="chip" title="Connect your phone">PHONE</button>
     <span id="meeting-badge" title="Meeting mode: Jarvis is taking notes. Say &quot;Jarvis, end meeting&quot; to finish."><i></i>MEETING</span>
     <button id="btn-power" class="chip" title="Low Power Mode: pauses always-on listening, hand tracking and animations to save battery">POWER</button>
@@ -177,6 +184,7 @@
     <button id="tg-filter" type="button" class="toggle on" title="Suit filter: gives his voice the movie-style AI sound">FILTER</button>
     <button id="tg-alerts" type="button" class="toggle" hidden title="Get reminders, important emails and security alerts as notifications on this device">ALERTS</button>
     <button id="tg-hands" type="button" class="toggle" title="Always listening: say &quot;Jarvis, ...&quot;. Say &quot;Jarvis&quot; or &quot;stop&quot; to interrupt him.">HANDS-FREE</button>
+    <button id="tg-holodesk" type="button" class="toggle" title="Holodesk: your webcam fills the screen and pictures and holograms float over you as glass, controlled by your hands">HOLODESK</button>
     <button id="tg-gesture" type="button" class="toggle" title="Hand control through the webcam: point to move, pinch to press, point at a panel and clap to open it as a hologram">GESTURE</button>
   </div>
 </footer>

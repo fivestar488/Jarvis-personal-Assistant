@@ -33,3 +33,10 @@ PyAudio
 faster-whisper
 numpy
 pypdf>=5,<7
+
+# Music in any app (Windows media session), PDF pages on the holodesk
+winrt-runtime
+winrt-Windows.Media.Control
+winrt-Windows.Foundation
+winrt-Windows.Foundation.Collections
+pypdfium2

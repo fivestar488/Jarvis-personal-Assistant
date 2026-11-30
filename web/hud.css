@@ -761,10 +761,13 @@ body.low-power #bot { opacity: .4; }
 }
 #holo-images.spot .hi-dim { opacity: 1; pointer-events: auto; }
 .holo-img {
-  position: absolute; left: 0; top: 0; margin: 0; padding: 8px 8px 6px; pointer-events: auto; cursor: grab;
-  background: rgba(var(--p-rgb), .55); border: 1px solid rgba(var(--c-rgb), .35); border-radius: 10px;
-  box-shadow: 0 0 28px rgba(var(--c-rgb), .16), 0 24px 60px rgba(0, 0, 0, .55);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  position: absolute; left: 0; top: 0; margin: 0; padding: 7px 7px 5px; pointer-events: auto; cursor: grab;
+  /* clear glass: a faint tinted fill you can see through, one glowing edge, a highlight along the top */
+  background: linear-gradient(168deg, rgba(var(--c-rgb), .2), rgba(var(--p-rgb), .22));
+  border: 1.5px solid rgba(var(--c-rgb), .55); border-radius: 14px;
+  box-shadow: 0 10px 44px rgba(0, 0, 0, .45), 0 0 26px rgba(var(--c-rgb), .16),
+              inset 0 1px 0 rgba(var(--hi-rgb), .55), inset 0 -14px 30px rgba(var(--c-rgb), .05);
+  backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
   touch-action: none; user-select: none; will-change: transform;
   transition: box-shadow .2s, filter .2s, opacity .35s;
 }
@@ -774,7 +777,16 @@ body.low-power #bot { opacity: .4; }
 .holo-img.thrown { opacity: 0; }
 #holo-images.spot .holo-img:not(.presented) { opacity: .2; filter: blur(2px); pointer-events: none; }
 .holo-img.presented { box-shadow: 0 0 60px rgba(var(--c-rgb), .35), 0 30px 90px rgba(0, 0, 0, .7); }
-.holo-img img { display: block; max-width: var(--hi-w, 34vw); max-height: 52vh; border-radius: 6px; pointer-events: none; background: #000; }
+.hi-pic { position: relative; overflow: hidden; border-radius: 9px; }
+.holo-img img { display: block; max-width: var(--hi-w, 34vw); max-height: 52vh; pointer-events: none; transition: filter .55s ease-out; }
+/* materialize: arrives as hologram light in the theme colour with one scan sweep, then resolves to true colour */
+.holo-img.mat img { filter: brightness(1.5) saturate(0) sepia(1) hue-rotate(var(--mat-hue, 0deg)) saturate(2.6) contrast(1.1); }
+.holo-img.mat .hi-pic::after {
+  content: ""; position: absolute; left: 0; right: 0; top: -20%; height: 18%; pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(var(--hi-rgb), .8), transparent);
+  animation: matScan .65s linear;
+}
+@keyframes matScan { to { top: 110%; } }
 .holo-img figcaption {
   display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 7px 4px 1px; max-width: var(--hi-w, 34vw);
   font-family: var(--hud-font); font-size: 9.5px; letter-spacing: .16em; text-transform: uppercase;
@@ -790,7 +802,7 @@ body.low-power #bot { opacity: .4; }
 .holo-img:hover .hi-x, .holo-img.holo-target .hi-x { opacity: 1; }
 .holo-img.holo-target { outline: none; border-color: var(--cyan); }
 @media (max-width: 760px) {
-  .holo-img img, .holo-img figcaption { max-width: 80vw; max-height: 50vh; }
+  .holo-img img, .holo-img figcaption { max-width: 80vw; } .holo-img img { max-height: 50vh; }
   .hi-x { opacity: 1; }
 }
 
@@ -862,3 +874,78 @@ body.low-power #bot { opacity: .4; }
 #holo.to-bin { animation: holoToBin .42s ease-in forwards; transform-origin: 60px calc(100% - 140px); }
 @keyframes holoToBin { to { opacity: 0; transform: scale(.04); filter: brightness(2.5); } }
 @media (max-width: 760px) { #holo-bin { left: 14px; bottom: 150px; width: 64px; height: 64px; } }
+
+/* ---------- HOLODESK (holo.js): the webcam fills the screen and the glass floats over you ---------- */
+:root { --mat-hue: 0deg; }                       /* gold light in the suit theme */
+:root[data-theme="jarvis"] { --mat-hue: 160deg; } /* blue light in the JARVIS theme */
+#desk-bg { display: none; }
+body.holodesk #desk-bg { display: block; position: fixed; inset: 0; z-index: 0; background: #000; pointer-events: none; }
+body.holodesk #desk-bg video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); filter: saturate(.9) brightness(.82); }
+/* a faint tint and vignette, so the glass reads clearly over a busy room */
+body.holodesk #desk-bg::after {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(0, 0, 0, .55)), linear-gradient(rgba(var(--p-rgb), .18), rgba(var(--p-rgb), .18));
+}
+body.holodesk .hud { visibility: hidden; }  /* hidden but still holding its grid row, so the command line stays at the bottom */
+body.holodesk .ticker, body.holodesk .scanlines, body.holodesk .scanbar,
+body.holodesk .bg-grid, body.holodesk #bot, body.holodesk #hand-cam { display: none !important; }
+body.holodesk { grid-template-rows: auto 1fr auto; }
+body.holodesk .topbar, body.holodesk .console { background: linear-gradient(rgba(0, 0, 0, .45), transparent); border-color: transparent; }
+body.holodesk .console { background: linear-gradient(transparent, rgba(0, 0, 0, .55)); }
+body.holodesk .topbar::after { display: none; }
+body.holodesk #holo { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.holodesk #holo::after { opacity: .35; }
+body.holodesk .hand-cursor { box-shadow: 0 0 16px var(--cyan), 0 0 3px #000, inset 0 0 8px rgba(var(--c-rgb), .5); }
+
+/* ---------- now playing (top bar): whatever's playing on the PC, in any app ---------- */
+#np { display: flex; align-items: center; gap: 6px; max-width: 320px; padding: 4px 6px 4px 10px;
+      border: 1px solid var(--cyan-dim); border-radius: 999px; background: rgba(var(--p-rgb), .35);
+      font-family: var(--hud-font); color: var(--cyan); }
+#np[hidden] { display: none; }
+#np .np-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+#np b { font-size: 10px; letter-spacing: .08em; color: var(--cyan-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px; font-weight: 600; }
+#np small { font-size: 8px; letter-spacing: .18em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px; text-transform: uppercase; }
+#np button { background: none; border: 0; color: var(--cyan); font-size: 9px; padding: 4px 5px; cursor: pointer; letter-spacing: -.1em; border-radius: 50%; }
+#np button:hover { color: var(--cyan-hi); background: rgba(var(--c-rgb), .12); }
+#np .np-eq { display: flex; align-items: flex-end; gap: 2px; height: 12px; }
+#np .np-eq i { width: 2px; height: 3px; background: var(--cyan); }
+#np.playing .np-eq i { animation: npEq .9s ease-in-out infinite; }
+#np.playing .np-eq i:nth-child(2) { animation-delay: -.3s; } #np.playing .np-eq i:nth-child(3) { animation-delay: -.6s; }
+@keyframes npEq { 0%, 100% { height: 3px; } 50% { height: 12px; } }
+body.low-power #np .np-eq i { animation: none; }
+@media (max-width: 1100px) { #np { max-width: 46vw; } #np b, #np small { max-width: 26vw; } #np [data-a="previous"] { display: none; } }
+
+/* ---------- air notes (holo.js "AIR NOTES"): draw in the air on the holodesk, pin it as a glass card ---------- */
+#holo-ink { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 78; pointer-events: none; }
+body.inking #holo-ink { pointer-events: auto; cursor: crosshair; }
+#ink-bar { position: fixed; z-index: 90; transform: translate(-50%, 0); display: flex; gap: 8px; opacity: 0;
+           pointer-events: none; transition: opacity .2s; }
+#ink-bar.show { opacity: 1; pointer-events: auto; }
+#ink-bar button, #desk-pen { font-family: var(--hud-font); font-size: 10px; letter-spacing: .25em; color: var(--cyan-hi);
+  background: rgba(var(--p-rgb), .45); border: 1px solid rgba(var(--c-rgb), .55); border-radius: 999px; padding: 8px 14px;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 0 14px rgba(var(--c-rgb), .25); cursor: pointer; }
+#ink-bar button:hover, #desk-pen:hover { background: rgba(var(--c-rgb), .18); }
+#desk-pen { position: fixed; left: 24px; bottom: 200px; z-index: 85; display: flex; align-items: center; gap: 8px; }
+#desk-pen svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+#desk-pen.on { background: rgba(var(--c-rgb), .28); border-color: var(--cyan-hi); box-shadow: 0 0 18px rgba(var(--c-rgb), .55); }
+body:not(.holodesk) #desk-pen { display: none; }
+#desk-toast { position: fixed; left: 50%; top: 18%; z-index: 95; transform: translate(-50%, 0); pointer-events: none;
+  font-family: var(--hud-font); font-size: 13px; letter-spacing: .35em; color: var(--cyan-hi); opacity: 0;
+  padding: 10px 22px; border: 1px solid rgba(var(--c-rgb), .5); border-radius: 999px; background: rgba(var(--p-rgb), .5);
+  text-shadow: 0 0 10px rgba(var(--c-rgb), .8); }
+#desk-toast.show { animation: deskToast 1.4s ease-out; }
+@keyframes deskToast { 0% { opacity: 0; transform: translate(-50%, 8px); } 15%, 70% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
+
+/* ---------- the bot's own life (bot.js): headphones for music, naps, the screensaver flight, head pats ---------- */
+#bot svg { pointer-events: auto; cursor: pointer; }
+#bot .bot-phones { display: none; fill: rgba(var(--c-rgb), .35); stroke: var(--cyan-hi); stroke-width: 1.4; }
+#bot .bot-phones path { fill: none; }
+#bot.music .bot-phones { display: inline; }
+#bot .bot-z { position: absolute; left: 96px; top: 6px; font-family: var(--hud-font); color: var(--cyan); opacity: 0;
+              font-size: 11px; pointer-events: none; }
+#bot .bot-z i, #bot .bot-z b { font-style: normal; font-weight: 400; position: relative; }
+#bot .bot-z i { top: -8px; font-size: 13px; } #bot .bot-z b { top: -18px; font-size: 15px; }
+#bot.napping .bot-z { animation: botZ 3s ease-in-out infinite; }
+@keyframes botZ { 0% { opacity: 0; transform: translateY(6px); } 30%, 70% { opacity: .8; } 100% { opacity: 0; transform: translateY(-10px); } }
+#bot.roaming { position: fixed; left: 0; top: 0; z-index: 60; opacity: .95; transition: none; display: block !important;
+               filter: drop-shadow(0 0 12px rgba(var(--c-rgb), .7)); }

@@ -266,6 +266,44 @@ Point a webcam down at a mat or your desk (a cheap USB webcam on a clip or stand
 - **Browser extension:** ask about the page you're on, or summarise what you've highlighted, from Edge or Chrome (**Alt+J** or right-click). The answer appears in the popup and the HUD. Jarvis answers with no tools at all, so nothing on a web page can make him act. To install it, see [`browser-extension/README.md`](browser-extension/README.md).
 - **In free offline mode**, the parcel and subscription scans read five emails at a time in the background, because the laptop's local model is slow.
 
+## Wave five: the holodesk
+
+<p align="center"><img src="docs/holodesk.jpg" alt="Holodesk mode: two pictures on glass cards (the Eiffel Tower and a red panda), a glowing hand-drawn air note with PIN and CLEAR buttons, the DRAW button and the bin, and a now-playing strip in the top bar" width="100%"></p>
+<p align="center"><sub>Holodesk mode: pictures on glass, an air note drawn with a fingertip, the bin, and the now-playing strip. In real use your webcam fills the background (a plain backdrop here). Photos: Eiffel Tower by Benh Lieu Song (public domain), red panda by Mathias Appel (CC0), via Wikimedia Commons.</sub></p>
+
+<p align="center"><img src="docs/clean-view.jpg" alt="The clean view: the arc reactor, the conversation with a standup update and a 'skip forward 30 seconds' command, and the now-playing strip" width="100%"></p>
+<p align="center"><sub>The clean view, with a standup update and music control (demo data).</sub></p>
+
+- **Holodesk mode:** click **HOLODESK** at the bottom of the HUD, or say "holodesk mode". Your webcam fills the screen like a mirror. Pictures and holograms float over you as glass, and the cursor sits on your real fingertip. "Holodesk off" ends it.
+- **Pictures on glass:** "show me a picture of the Eiffel Tower" (or "3 photos of red pandas", or a photo on your PC).
+  - Pinch a picture to carry it. A quick pinch spotlights it.
+  - Pinch with both hands to stretch it, or fling it to throw it away.
+- **The bin:** drop a picture or hologram on the bin to throw it away. Tap the bin (or say "bring it back") to restore the last thing you binned.
+- **Air notes:** say "draw mode" (or press **DRAW** on the desk).
+  - Point one finger, with the others curled, to draw glowing ink. The mouse draws too.
+  - "Pin this" turns the drawing into a glass card that stays on the desk. It's saved on the PC with a line in today's daily note.
+  - "Pin a note saying call the bank" writes the words on a card. "Clear the drawing" wipes the ink.
+- **Put it on the desk:**
+  - "Put that on the desk" shows the window you were just using as a card.
+  - "Put Chrome on the desk" shows a named window.
+  - "Put my clipboard on the desk" shows your latest Win+Shift+S snip.
+  - "Put page 3 of the budget PDF on the desk" shows a PDF page.
+  - Ask a question about it and Jarvis looks. Otherwise nothing is sent anywhere.
+- **Hand shortcuts on the holodesk:**
+  - Hold a fist still for a moment to play or pause the music.
+  - With nothing open, flick an open hand right for the next track or left for the previous one.
+- **Music in any app:** "what's playing", "skip forward 30 seconds", "go back 10 seconds" and "rewind a minute" work for Spotify, YouTube in a browser, VLC and more. A small now-playing strip in the top bar has play, pause and skip buttons. It's free, with no AI involved.
+- **Do it on screen:** "Jarvis, fill in this form with my address" or "click Download in this app".
+  - Jarvis looks at the screen and works out the clicks. Before every click or keystroke the mouse moves to the spot and the approval pop-up asks you; "no" stops the task.
+  - It's capped at 15 rounds and about 40 cents per task. It won't type passwords or card numbers, pay for anything, or send messages.
+- **Standups and recaps:** "give me my standup" writes Yesterday / Today / Blockers from your journal, calendar and daily note, and copies it to the clipboard.
+  - "What did I get done today?" gives a short recap.
+  - "Time breakdown for yesterday" shows minutes per app, for free.
+  - The journal needs to be on ("start my journal") for most of it.
+- **Your own trigger phrases:** say "edit my triggers" and a text file opens in Notepad. Write lines like `movie night => mood mode on; volume 30; https://www.netflix.com`. Saying "movie night" then runs every step instantly and for free.
+- **Routine spotter:** with the journal on, Jarvis notices apps you keep opening together, for example the same three most mornings. He offers a card to save them as a routine you can run by name. Ask any time with "spot my routines". It works on the PC for free, at most one offer a day.
+- **A livelier bot:** the workshop bot wears headphones and bobs along when music plays. It naps when you've been away five minutes and flies around the screen as a screensaver after ten. Click it for a quip.
+
 ## Even more features
 
 - **Ask my files:** "what does my lease say about pets?". Jarvis keeps a private search index of your Documents and Desktop (text, notes, code, PDFs, Word files) on your PC. Only the few best passages go to the AI. Files stored only in OneDrive's cloud are skipped. "Index my files" refreshes it.
@@ -337,7 +375,8 @@ Point a webcam down at a mat or your desk (a cheap USB webcam on a clip or stand
 - `jarvis/spend.py`: API cost tracking and the daily budget. `jarvis/meetings.py`: meeting briefs.
 - `jarvis/watchers.py`: watchers. `jarvis/suggestions.py`: proactive suggestions. `jarvis/memory_tidy.py`: the nightly tidy-up.
 - `jarvis/telegram_bot.py`: the Telegram bot. `jarvis/personality.py`: personalities.
-- `jarvis/quick.py`: free instant answers. `jarvis/routines.py`: routines.
+- `jarvis/quick.py`: free instant answers. `jarvis/routines.py`: routines. `jarvis/triggers.py`: your trigger phrases. `jarvis/spotter.py`: the routine spotter.
+- `jarvis/media.py`: music in any app. `jarvis/deskcards.py`: "put that on the desk". `jarvis/screen_agent.py`: "do it on screen". `jarvis/standup.py`: standups and recaps.
 - `jarvis/local/`: your own private add-ons, kept out of git. Each `.py` file in it is loaded at startup: its `@tool` functions become Jarvis skills, a `morning_line()` adds to the morning greeting, and a `connect()` runs with `jarvis.bat --connect <name>`.
 - `data/`: long-term memory, notes, conversation log and the HUD access key.
 

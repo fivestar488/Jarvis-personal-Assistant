@@ -172,11 +172,12 @@ function addAckButton(id) {
   card.appendChild(row);
 }
 
-function showSuggestion(id, text) {
+function showSuggestion(id, text, routine) {
   if (document.querySelector(`.msg.suggest[data-id="${id}"]`)) return;  // already shown (reconnect)
   const el = document.createElement("div");
   el.className = "msg suggest";
   el.dataset.id = id;
+  if (routine) el.dataset.routine = "1";
   el.innerHTML = `<div class="who"><span>SUGGESTION</span><time>${now()}</time></div><div>${esc(text)}</div>
     <div class="suggest-actions"><button data-accept="1">APPROVE</button><button data-accept="0">DISMISS</button></div>`;
   el.querySelectorAll("button").forEach((b) => (b.onclick = () => {
@@ -665,12 +666,12 @@ function handle(ev) {
       addActivity(ev.online ? `Network changed to ${ev.network}. New phone code ready.` : "Network lost.", true);
       break;
     case "suggestion":  // a proactive suggestion: Approve sets the reminder it offers
-      showSuggestion(ev.id, ev.text);
+      showSuggestion(ev.id, ev.text, ev.routine);
       break;
     case "suggestion_done": {
       const card = document.querySelector(`.msg.suggest[data-id="${ev.id}"]`);
       if (card) {
-        card.querySelector(".suggest-actions").textContent = { approved: "✓ Reminder set", dismissed: "Dismissed", expired: "Expired" }[ev.status] || ev.status;
+        card.querySelector(".suggest-actions").textContent = { approved: card.dataset.routine ? "✓ Routine saved" : "✓ Reminder set", dismissed: "Dismissed", expired: "Expired" }[ev.status] || ev.status;
         card.classList.add("answered");
       }
       break;
@@ -718,12 +719,33 @@ function handle(ev) {
     case "undo_done":
       undoDone(ev.id);
       break;
+    case "nowplaying":  // what's playing on the PC, in any app (jarvis/media.py)
+      showNowPlaying(ev);
+      break;
     case "holo":  // open, change or close a hologram (see holo.js)
       if (typeof Holo !== "undefined") Holo.handle(ev);
       break;
   }
   if (typeof Bot !== "undefined") Bot.react(ev);  // the workshop bot in the corner (bot.js)
 }
+
+// ---------- now playing: a small strip in the top bar for whatever's playing on the PC ----------
+const npEl = document.getElementById("np");
+function showNowPlaying(ev) {
+  if (!npEl) return;
+  const on = !!ev.title && ev.status !== "none" && ev.status !== "stopped";
+  npEl.hidden = !on;
+  document.body.dataset.music = on && ev.status === "playing" ? "playing" : "";
+  if (!on) return;
+  npEl.querySelector("b").textContent = ev.title;
+  npEl.querySelector("small").textContent = [ev.artist, ev.app].filter(Boolean).join(" · ");
+  npEl.classList.toggle("playing", ev.status === "playing");
+  npEl.querySelector(".np-pp").innerHTML = ev.status === "playing" ? "&#10074;&#10074;" : "&#9654;";
+}
+npEl?.addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-a]");
+  if (b) { send({ type: "media", action: b.dataset.a }); blip(880, 0.04); }
+});
 
 // ---------- permission pop-up ----------
 // Answering an approval by voice: "yes" / "go ahead" or "no" / "cancel". Short answers only, and never

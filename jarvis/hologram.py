@@ -118,7 +118,8 @@ def control(action, target=""):
             "color": f"Recoloured{' ' + target if target else ''}, sir.", "save": "Saved to your workspace, sir.",
             "throw": "Sent to your phone, sir.",
             "gestures_on": "Hand control is on. The camera light will stay on while it's running.",
-            "gestures_off": "Hand control is off.", "restore": "Brought it back out of the bin, sir."}.get(action, "Done.")
+            "gestures_off": "Hand control is off.", "restore": "Brought it back out of the bin, sir.",
+            "holodesk_on": "Holodesk online, sir.", "holodesk_off": "Holodesk off."}.get(action, "Done.")
 
 
 @tool("Open a 3D hologram on the HUD that he controls with his hands (clap or spread hands to expand, pinch and "
@@ -136,11 +137,13 @@ def show_hologram(subject, parts=None):
 
 @tool("Change the hologram on the HUD: close it, expand (a named part, or the selected one), collapse it, zoom, "
       "rotate, reset the view, wireframe / x-ray / solid view, recolour it (target = a colour), save it to his "
-      "workspace (target = a name), throw it to his phone, turn webcam hand control on/off, or restore (bring "
+      "workspace (target = a name), throw it to his phone, turn webcam hand control on/off, holodesk on/off (his webcam fills the "
+      "screen and pictures and holograms float over him as glass), or restore (bring "
       "back the last picture or hologram he threw in the bin).",
       {"action": {"type": "string", "enum": ["close", "expand", "collapse", "zoom_in", "zoom_out", "rotate", "reset",
                                              "wireframe", "xray", "solid", "color", "save", "throw",
-                                             "gestures_on", "gestures_off", "restore"]},
+                                             "gestures_on", "gestures_off", "restore",
+                                             "holodesk_on", "holodesk_off"]},
        "target": S("For expand: the part's name. For color: the colour. For save: a name for it.")},
       ["action"])
 def hologram_control(action, target=""):
@@ -362,6 +365,27 @@ def show_image(query="", count=1, file="", url="", add=False, close=False):
     what = images[0]["title"] if file else (query or images[0]["title"])
     n = len(images)
     return f"On screen, sir: {n} pictures of {what}." if n > 1 else f"On screen, sir: {what}."
+
+
+def save_air_note(image, text=""):
+    """A note drawn in the air on the holodesk and pinned: saved as a picture in data/air-notes, and a line in
+    today's daily note pointing at it (so it turns up in the daily note and the standup)."""
+    import base64
+    import datetime as dt
+    m = re.match(r"data:image/(png|jpeg);base64,(.+)", image or "", re.S)
+    if not m or len(image) > 6_000_000:
+        return None
+    folder = config.DATA_DIR / "air-notes"
+    folder.mkdir(exist_ok=True)
+    path = folder / f"{dt.datetime.now():%Y-%m-%d_%H%M%S}.{'png' if m.group(1) == 'png' else 'jpg'}"
+    path.write_bytes(base64.b64decode(m.group(2)))
+    try:
+        from . import dailynote
+        label = " ".join(str(text).split())[:200]
+        dailynote.add(f"Air note: {label}" if label else f"Pinned an air note on the holodesk ({path.name})")
+    except Exception:
+        pass
+    return path
 
 
 # ---------- the parts of a topic, for the "expand" step ----------

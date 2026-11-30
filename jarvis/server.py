@@ -19,9 +19,10 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import (briefing, captions, cliphistory, commute, config, email_watch, feeds, filesearch, focus, google_tools,
-               hologram, journal, meetings, memory_tidy, minutes, network, notify, packages, perimeter, security, spend,
-               standing, subscriptions, suggestions, telegram_bot, tools, undo, vitals, wakeword, watchers, wrap)
+from . import (briefing, captions, cliphistory, commute, config, deskcards, email_watch, feeds, filesearch, focus,
+               google_tools, hologram, journal, media, meetings, memory_tidy, minutes, network, notify, packages,
+               perimeter, screen_agent, security, spend, spotter, standing, standup, subscriptions, suggestions,
+               telegram_bot, tools, triggers, undo, vitals, wakeword, watchers, wrap)
 from .brain import Brain
 from .voice import SentenceSplitter, synthesize, transcribe_pcm, warm_whisper
 
@@ -48,7 +49,7 @@ async def lifespan(_app):
     if captions.strip_on():
         captions.start_strip()
     for job in (vitals, perimeter, filesearch, journal, wrap, cliphistory, focus, standing, wakeword, packages,
-                subscriptions, commute):
+                subscriptions, commute, media, spotter):
         try:
             job.start()
         except Exception as e:
@@ -320,7 +321,7 @@ def telegram_message(text):
 def show_suggestion(s):
     """A new proactive suggestion (from its background thread): a card on every screen with Approve / Dismiss,
     the same in Telegram, and a phone notification that opens the HUD."""
-    from_thread(broadcast({"type": "suggestion", "id": s["id"], "text": s["text"]}))
+    from_thread(broadcast({"type": "suggestion", "id": s["id"], "text": s["text"], "routine": bool(s.get("routine"))}))
     telegram_bot.offer_suggestion(s)
     threading.Thread(target=notify.push, args=("Suggestion", s["text"]), daemon=True).start()
 
@@ -553,7 +554,7 @@ async def websocket(ws: WebSocket, key: str = ""):
         text = held_announcements.pop(0)
         await ws.send_json({"type": "announce", "text": text, "audio": await voice_for(text)})
     for s in suggestions.pending():  # suggestions still waiting for an answer
-        await ws.send_json({"type": "suggestion", "id": s["id"], "text": s["text"]})
+        await ws.send_json({"type": "suggestion", "id": s["id"], "text": s["text"], "routine": bool(s.get("routine"))})
     global listen_on_connect
     if listen_on_connect:
         listen_on_connect = False
@@ -590,6 +591,17 @@ async def websocket(ws: WebSocket, key: str = ""):
             elif event.get("type") == "holo_state":  # what the HUD's hologram is showing (for "expand the turbine")
                 hologram.state.update(open=bool(event.get("open")), kind=str(event.get("kind", "")),
                                       subject=str(event.get("subject", "")))
+            elif event.get("type") == "media":  # the now-playing strip's buttons, or a hand shortcut
+                action = str(event.get("action", ""))
+                if action in ("playpause", "next", "previous", "mute", "volume_up", "volume_down"):
+                    if action in ("mute", "volume_up", "volume_down"):
+                        await asyncio.to_thread(tools.media_control, action, 3)
+                    else:
+                        await asyncio.to_thread(media.control, action)
+                elif action == "refresh":
+                    await asyncio.to_thread(media.push_now_playing, True)
+            elif event.get("type") == "air_note":  # a note drawn in the air on the holodesk, pinned
+                await asyncio.to_thread(hologram.save_air_note, str(event.get("image", "")), str(event.get("text", "")))
             elif event.get("type") == "suggestion_reply":
                 result = await asyncio.to_thread(suggestions.answer, str(event.get("id")), bool(event.get("accept")))
                 if result:

@@ -121,6 +121,12 @@ def answer(text):
         return None
     now = dt.datetime.now()
 
+    # His own trigger phrases from data/triggers.txt: "movie night"
+    from . import triggers
+    steps = triggers.match(t)
+    if steps:
+        return triggers.run(steps)
+
     # Saved routines by name: "focus mode", "run focus mode"
     from . import routines
     for name in routines.names():
@@ -139,7 +145,7 @@ def answer(text):
         if re.fullmatch(r"(?:stop|end|cancel|quit|finish)(?: the| this)? quiz|stop", t):
             return tutor.stop()
         return tutor.answer(t)
-    reply = (_wave4(t) or _wave3(t) or _scanner(t) or _hologram(t) or _actions(t) or _modes(t) or _meeting(t)
+    reply = (_wave5(t) or _wave4(t) or _wave3(t) or _scanner(t) or _hologram(t) or _actions(t) or _modes(t) or _meeting(t)
              or _meals(t) or _credit(t) or _suit(t))
     if reply:
         return reply
@@ -286,6 +292,71 @@ SHAPE = r"(cube|box|block|sphere|ball|orb|cylinder|tube|pipe|cone|torus|donut|do
 STRETCH = r"(taller|shorter|wider|thinner|narrower|deeper|flatter|bigger|smaller|longer)"
 FINISH_END = (r"(?: finishes| is done| is finished| completes| is complete| closes| exits| quits| ends| stops growing|"
               r" goes quiet| is idle)")
+
+
+NUMBER_WORDS = {"a": 1, "one": 1, "two": 2, "three": 3, "five": 5, "ten": 10, "fifteen": 15, "twenty": 20,
+                "thirty": 30, "forty": 40, "forty five": 45, "sixty": 60, "ninety": 90}
+
+
+def _wave5(t):
+    """Music in any app, the desk (put things on it, air notes), standups, trigger phrases, the routine spotter."""
+    from . import deskcards, hologram, media, spotter, standup, triggers
+    # "skip forward 10 seconds", "go back 30 seconds", "rewind a minute", "fast forward 2 minutes"
+    m = re.fullmatch(r"(?:skip|jump|go|fast)? ?(forward|ahead|back|backwards?|rewind)(?: by)? (\d+|[a-z]+(?: five)?) "
+                     r"(seconds?|secs?|minutes?|mins?)", t) or re.fullmatch(r"(rewind)(?: by)? (\d+|[a-z]+(?: five)?) (seconds?|secs?|minutes?|mins?)", t)
+    if m:
+        n = int(m.group(2)) if m.group(2).isdigit() else NUMBER_WORDS.get(m.group(2))
+        if n:
+            n *= 60 if m.group(3).startswith("min") else 1
+            return media.seek(-n if m.group(1).startswith(("back", "rewind")) else n)
+    if re.fullmatch(r"(whats|what is) (playing|on)( right now| now)?|what am i (listening to|watching)|"
+                    r"whats this (video|song|track)", t):
+        d = media.describe()
+        if d:
+            return "Now playing: " + d
+
+    # the desk
+    m = re.fullmatch(r"put (?:that|this|it)(?: window)? on (?:the |my )?(?:desk|holodesk)|"
+                     r"put (?:the )?([a-z0-9 ]{2,25}?)(?: window)? on (?:the |my )?(?:desk|holodesk)", t)
+    if m:
+        name = (m.group(1) or "").strip()
+        if name in ("my clipboard", "clipboard", "my snip", "the snip", "my screenshot", "the screenshot", "my snippet"):
+            return deskcards.put_on_desk("clipboard")
+        if name in ("my screen", "the screen", "my whole screen", "the whole screen"):
+            return deskcards.put_on_desk("screen")
+        return deskcards.put_on_desk("window", name)
+    if re.fullmatch(r"pin (?:this|that|it|the note|the drawing|my note|the sketch)(?: on the desk)?", t):
+        return "Pinned, sir." if hologram._send({"action": "ink_pin"}) else "The desk needs the HUD open."
+    if re.fullmatch(r"(?:draw mode|drawing mode|let me draw|start drawing|air notes?|(?:turn on|start) draw(?:ing)? mode)(?: on)?", t):
+        return ("Draw mode, sir. Point one finger to draw, then say 'pin this'."
+                if hologram._send({"action": "ink_mode", "on": True}) else "The desk needs the HUD open.")
+    if re.fullmatch(r"(?:stop drawing|draw(?:ing)? mode off|exit draw(?:ing)? mode)", t):
+        return "Pen down." if hologram._send({"action": "ink_mode", "on": False}) else "The desk needs the HUD open."
+    m = re.fullmatch(r"(?:pin|put up|stick) (?:a )?note (?:saying|that says|on the desk saying) (.{2,60})", t)
+    if m:
+        return "Pinned, sir." if hologram._send({"action": "note_text", "text": m.group(1)[:1].upper() + m.group(1)[1:]}) else "The desk needs the HUD open."
+    if re.fullmatch(r"(?:clear|erase|wipe|rub out)(?: the| my)? (?:ink|drawing|sketch|scribbles?|air note)", t):
+        return "Wiped." if hologram._send({"action": "ink_clear"}) else "The desk needs the HUD open."
+
+    # standups
+    if re.fullmatch(r"(?:give me |write |do )?(?:my |a )?(?:standup|stand up)(?: update| for today)?", t):
+        return standup.standup("standup")
+    m = re.fullmatch(r"(?:give me (?:a |my )?)?time breakdown(?: for)?( today| yesterday)?|"
+                     r"where did my time go( today| yesterday)?|how long was i on my (?:pc|computer)( today| yesterday)?", t)
+    if m:
+        return standup.standup("time", (m.group(1) or m.group(2) or m.group(3) or "today").strip())
+    m = re.fullmatch(r"(?:what did i get done|recap my day|give me a recap|day recap)( today| yesterday)?", t)
+    if m:
+        return standup.standup("recap", (m.group(1) or "today").strip())
+
+    # trigger phrases and the routine spotter
+    if re.fullmatch(r"(?:edit|open|change) (?:my |the )?triggers?(?: file| phrases?)?|add a trigger(?: phrase)?", t):
+        return triggers.trigger_phrases("edit")
+    if re.fullmatch(r"(?:list|what are|read|show) (?:my |the )?triggers?(?: phrases?)?|my triggers", t):
+        return triggers.trigger_phrases("list")
+    if re.fullmatch(r"(?:spot|find|suggest)(?: me)? (?:my |a |some )?routines?|what do i do every day", t):
+        return spotter.spot_routines()
+    return None
 
 
 def _wave4(t):
@@ -486,12 +557,16 @@ def _suit(t):
     if m:
         return hologram.show_video(f"{m.group(1)} trailer")
     # "show me a picture of X" / "show me 3 photos of X": no AI needed
-    m = re.fullmatch(r"(?:show|bring up|pull up|find)(?: me)?(?: an?| some| (\d))? (?:pictures?|photos?|images?|pics?) of (.+)", t)
+    m = re.fullmatch(r"(?:(?:can|could|would) you |please )?(?:show|bring up|pull up|find|get)(?: me)?(?: an?| some| (\d))? (?:pictures?|photos?|images?|pics?) of (.+)", t)
     if m:
         return hologram.show_image(m.group(2), count=int(m.group(1) or (3 if re.search(r"(pictures|photos|images|pics) of", t) else 1)))
     m = re.fullmatch(r"(?:play|show)(?: me)? (?:a |the )?video (?:of|about|on|showing) (.+)", t)
     if m:
         return hologram.show_video(m.group(1))
+    m = re.fullmatch(r"(?:(?:turn|switch) )?(?:on |off )?(?:the )?holo ?desk(?: mode)?(?: (on|off|online|offline))?|(enter|exit|leave|close) (?:the )?holo ?desk(?: mode)?", t)
+    if m:
+        off = (m.group(1) in ("off", "offline")) or (m.group(2) in ("exit", "leave", "close")) or t.startswith(("turn off", "switch off"))
+        return hologram.hologram_control("holodesk_off" if off else "holodesk_on")
     if re.fullmatch(r"(?:close|clear|hide)(?: the| all)?(?: the)? (?:pictures?|photos?|images?)", t):
         return hologram.show_image(close=True)
     if re.fullmatch(r"(?:bring (?:it|that) back|get (?:it|that) (?:back )?out of the bin|restore (?:it|that|the last one))", t):

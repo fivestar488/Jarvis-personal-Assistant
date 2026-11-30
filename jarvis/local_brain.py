@@ -55,7 +55,12 @@ TOOL_GROUPS = [
     (r"wrap.?up|end of (the )?day|weekly review|how was my (day|week)", ["wrap_up"]),
     (r"i copied|clipboard history|copied earlier", ["clipboard_history"]),
     (r"trailer|video", ["show_video"]),
+    (r"on (the|my) desk|holodesk", ["put_on_desk"]),
     (r"picture|photo|image|pic of", ["show_image"]),
+    (r"standup|stand-up|recap|time breakdown|what did i get done", ["standup"]),
+    (r"trigger", ["trigger_phrases"]),
+    (r"spot.*routine|suggest a routine|every day", ["spot_routines"]),
+    (r"seconds|what'?s playing", ["media_session"]),
     (r"workspace", ["hologram_workspace"]),
     (r"low power|battery|power sav", ["set_low_power"]),
     (r"\b(listening|microphone|mic)\b", ["set_listening_paused"]),
@@ -101,7 +106,7 @@ SAY_RESULT = {"set_reminder", "cancel_reminder", "acknowledge_reminder", "open_a
               "show_video", "show_image", "hologram_workspace", "whats_this", "show_my_data", "situation_report", "run_simulation",
               "trip", "game_mode", "break_reminders", "standing_orders", "offline_wake_word", "status_strip",
               "flashcards", "sculpt_hologram", "demo_tour", "setup_check", "tell_me_when", "packages", "subscriptions",
-              "when_to_leave", "daily_note"}
+              "when_to_leave", "daily_note", "put_on_desk", "trigger_phrases", "media_session"}
 MAX_TOOLS = 3           # every tool description costs a laptop CPU seconds to read
 MEMORY_FACTS = 8
 # Earlier exchanges sent back each time. Trimmed in one go (down to KEEP) rather than one by one: Ollama

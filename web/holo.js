@@ -1149,7 +1149,7 @@ const Holo = (() => {
       else if (model.kind === "sculpt") selectShape(item);
       return;
     }
-    // On the normal HUD: press buttons, or open a panel as a hologram
+    // On the normal HUD (or the desk's PIN / CLEAR / DRAW buttons): press buttons, or open a panel as a hologram
     const target = hit?.closest?.("button, a, input, [data-say]");
     if (target) { target.click(); beep(1000, 0.04); return; }
     const panel = panelAt(hit);
@@ -1227,7 +1227,9 @@ const Holo = (() => {
       // 640x480 is plenty for the tracker (it shrinks every frame to ~224px anyway); asking for a high frame rate is
       // what makes the cursor keep up with your hand
       hand.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
-        width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 }, facingMode: "user" } });
+        width: { ideal: deskWanted() ? 1280 : 640 }, height: { ideal: deskWanted() ? 720 : 480 },
+        frameRate: { ideal: 60 }, facingMode: "user" } });
+      applyDesk();
       el.video.srcObject = hand.stream;
       await el.video.play();
       el.cam.hidden = false;
@@ -1336,6 +1338,9 @@ const Holo = (() => {
       size,
       pinchD: d(4, 8) / size,
       open: ext(8, 6) && ext(12, 10) && ext(16, 14) && ext(20, 18),
+      pointing: ext(8, 6) && !ext(12, 10) && !ext(16, 14) && !ext(20, 18),  // one finger out: draws in draw mode
+      fist: !ext(8, 6) && !ext(12, 10) && !ext(16, 14) && !ext(20, 18),
+      tip: { x: 1 - lm[8].x, y: lm[8].y },
       wrist: { x: 1 - lm[0].x, y: lm[0].y },
       palm: { x: 1 - (lm[0].x + lm[5].x + lm[17].x) / 3, y: (lm[0].y + lm[5].y + lm[17].y) / 3 },
       point: { x: 1 - (lm[4].x + lm[8].x) / 2, y: (lm[4].y + lm[8].y) / 2 },
@@ -1366,6 +1371,11 @@ const Holo = (() => {
   }
 
   function toScreen(p) {
+    if (document.body.classList.contains("holodesk")) {  // match the full-screen video (object-fit: cover)
+      const vw = el.video.videoWidth || 1280, vh = el.video.videoHeight || 720;
+      const k = Math.max(innerWidth / vw, innerHeight / vh), w = vw * k, h = vh * k;
+      return { x: clamp(p.x * w - (w - innerWidth) / 2, 0, innerWidth), y: clamp(p.y * h - (h - innerHeight) / 2, 0, innerHeight) };
+    }
     return { x: clamp((p.x - 0.12) / 0.76, 0, 1) * innerWidth, y: clamp((p.y - 0.1) / 0.7, 0, 1) * innerHeight };
   }
 
@@ -1457,7 +1467,9 @@ const Holo = (() => {
       if (recent.length >= 2 && recent[recent.length - 1].apart < 1.7 && recent[0].apart > recent[recent.length - 1].apart + 0.4) return gesture("clap");
     }
     hand.history = [];
-    if (!a) { setHover(null); return; }
+    if (!a) { setHover(null); if (ink.cur) penUp(); return; }
+    const onDesk = document.body.classList.contains("holodesk");
+    if (inkHand(a, now) || (onDesk && poseShortcuts(a, now))) { setHover(null); return; }
 
     // One hand: hover, pinch to tap, pinch and drag to rotate, flick to dismiss
     const hit = document.elementFromPoint(a.cx, a.cy);
@@ -1495,7 +1507,7 @@ const Holo = (() => {
       a.pinchStart = null;
     }
     const tr = a.trail;
-    if (isOpen && tr.length > 3 && now - a.since > 400 && tr.every((p) => p.open)) {
+    if ((isOpen || (onDesk && !ink.on && !imgs.some((i) => i.presented))) && tr.length > 3 && now - a.since > 400 && tr.every((p) => p.open)) {
       const vx = (tr[tr.length - 1].x - tr[0].x) / Math.max(0.05, (tr[tr.length - 1].t - tr[0].t) / 1000);
       if (Math.abs(vx) > 2.0 && Math.abs(tr[tr.length - 1].x - tr[0].x) > 0.22) return gesture(vx > 0 ? "flick-right" : "flick-left");
     }
@@ -1514,6 +1526,9 @@ const Holo = (() => {
       else openPanel(panelAt(hand.hover));
     } else if (kind.startsWith("flick") && isOpen) {
       close(kind === "flick-left" ? -1 : 1);
+    } else if (kind.startsWith("flick") && document.body.classList.contains("holodesk")) {
+      send({ type: "media", action: kind === "flick-right" ? "next" : "previous" });
+      deskToast(kind === "flick-right" ? "NEXT TRACK" : "PREVIOUS TRACK");
     }
   }
 
@@ -1557,6 +1572,7 @@ const Holo = (() => {
   }
   function setGestures(on) {
     store.set("jarvis-gestures", on ? "on" : "off");
+    if (!on && deskWanted()) { store.set("jarvis-holodesk", "off"); applyDesk(); }
     if (on) startHands();
     else if (!isOpen) stopHands();
     updateGestureButton();
@@ -1602,6 +1618,7 @@ const Holo = (() => {
   }
 
   function trashImg(it) {
+    forgetNote(it);
     lastTrashed = { kind: "image", images: [it.data] };
     if (it.presented) togglePresent(it);
     const c = binCentre();
@@ -1659,15 +1676,15 @@ const Holo = (() => {
     return f ? imgs.find((i) => i.el === f) || null : null;
   }
 
-  function showImages(list, replace) {
+  function showImages(list, replace, at) {
     build();
     const layer = imageLayer();
-    if (replace) closeImages(true);
+    if (replace) closeImages(true, true);
     const n = Math.min(list.length, 4);
     list.slice(0, n).forEach((im, i) => {
       const f = document.createElement("figure");
-      f.className = "holo-img anim arriving";
-      f.innerHTML = `<button type="button" class="hi-x" title="Close">&times;</button><img alt="" draggable="false">
+      f.className = "holo-img anim arriving mat";
+      f.innerHTML = `<button type="button" class="hi-x" title="Close">&times;</button><div class="hi-pic"><img alt="" draggable="false"></div>
         <figcaption><b></b><span></span></figcaption>`;
       const img = f.querySelector("img");
       img.alt = im.title || "Picture";
@@ -1676,8 +1693,10 @@ const Holo = (() => {
       f.querySelector("span").textContent = im.credit || "";
       const gap = Math.min(0.3, 0.94 / n);  // share the width out, so several pictures sit side by side
       f.style.setProperty("--hi-w", `${Math.round((n === 1 ? 0.4 : gap - 0.035) * 100)}vw`);
+      if (im.note) rememberNote(im);
       const it = { data: im, el: f, x: innerWidth * (0.5 + (i - (n - 1) / 2) * gap),
                    y: innerHeight * 0.46 + (imgs.length % 3) * 24, s: 1, z: ++imgZ, presented: false };
+      if (at && i === 0) { it.x = at.x; it.y = at.y; }  // a pinned drawing lands where it was drawn
       img.onerror = () => { removeImg(it); addActivity(`Couldn't load the picture "${im.title || "picture"}".`, true); };
       f.querySelector(".hi-x").onclick = (e) => { e.stopPropagation(); throwImg(it, 0, -1); };
       imgPointer(it);
@@ -1685,6 +1704,9 @@ const Holo = (() => {
       imgs.push(it);
       placeImg(it);
       setTimeout(() => f.classList.remove("arriving"), 30);
+      // materialize: it arrives as hologram light with a scan sweeping down, then resolves to its true colours
+      const resolve = () => setTimeout(() => f.classList.remove("mat"), 650 + i * 120);
+      if (img.complete) resolve(); else img.addEventListener("load", resolve, { once: true });
     });
     while (imgs.length > 6) removeImg(imgs[0]);
     updateBin();
@@ -1693,6 +1715,7 @@ const Holo = (() => {
   }
 
   function removeImg(it) {
+    forgetNote(it);
     const i = imgs.indexOf(it);
     if (i >= 0) imgs.splice(i, 1);
     it.el.remove();
@@ -1701,6 +1724,7 @@ const Holo = (() => {
   }
 
   function throwImg(it, vx, vy) {
+    forgetNote(it);
     if (it.presented) togglePresent(it);
     it.el.classList.add("anim", "thrown");
     const sp = Math.hypot(vx, vy) || 1;
@@ -1734,8 +1758,11 @@ const Holo = (() => {
     placeImg(it);
   }
 
-  function closeImages(quiet) {
-    for (const it of imgs.slice()) quiet ? removeImg(it) : throwImg(it, 0, 1);
+  function closeImages(quiet, keepNotes) {
+    for (const it of imgs.slice()) {
+      if (keepNotes && it.data?.note) continue;  // pinned notes stay on the desk when new pictures come up
+      quiet ? removeImg(it) : throwImg(it, 0, 1);
+    }
     imgLayer?.classList.remove("spot");
   }
 
@@ -1784,6 +1811,269 @@ const Holo = (() => {
     if (e.key === "Escape" && p) togglePresent(p);
   });
 
+  // ================= AIR NOTES: draw in the air on the holodesk, then pin it as a glass card =================
+  // "Draw mode" (or the pen button on the desk): point with one finger (the others curled) and your fingertip
+  // draws glowing ink. With the mouse, just drag. "Pin this" (or the PIN button) turns the drawing into a glass
+  // card that stays on the desk (it comes back next time) and is saved on the PC with a line in today's daily note.
+  // "Clear the drawing" wipes it. Pinch still moves cards while you draw.
+  const ink = { on: false, strokes: [], cur: null, cv: null, ctx: null, bar: null, pen: null, color: "#7fe3ff",
+                held: 0, fx: null, fy: null, t: 0 };
+  function inkLayer() {
+    if (ink.cv) return ink.cv;
+    ink.cv = document.createElement("canvas");
+    ink.cv.id = "holo-ink";
+    document.body.appendChild(ink.cv);
+    ink.ctx = ink.cv.getContext("2d");
+    ink.bar = document.createElement("div");
+    ink.bar.id = "ink-bar";
+    ink.bar.innerHTML = `<button type="button" data-ink="pin">PIN</button><button type="button" data-ink="clear">CLEAR</button>`;
+    ink.bar.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-ink]");
+      if (b) b.dataset.ink === "pin" ? pinInk() : clearInk();
+    });
+    document.body.appendChild(ink.bar);
+    // mouse / pen / touch drawing while draw mode is on
+    ink.cv.addEventListener("pointerdown", (e) => { if (!ink.on) return; ink.cv.setPointerCapture(e.pointerId); penDown(e.clientX, e.clientY); });
+    ink.cv.addEventListener("pointermove", (e) => { if (ink.cur) penMove(e.clientX, e.clientY); });
+    const up = () => penUp();
+    ink.cv.addEventListener("pointerup", up);
+    ink.cv.addEventListener("pointercancel", up);
+    addEventListener("resize", sizeInk);
+    sizeInk();
+    return ink.cv;
+  }
+  function sizeInk() {
+    if (!ink.cv) return;
+    const r = devicePixelRatio || 1;
+    ink.cv.width = innerWidth * r; ink.cv.height = innerHeight * r;
+    ink.ctx.setTransform(r, 0, 0, r, 0, 0);
+    redrawInk();
+  }
+  function inkColor() {
+    const c = getComputedStyle(document.body).getPropertyValue("--cyan-hi").trim();
+    return c || "#7fe3ff";
+  }
+  function drawStroke(ctx, pts, color, glow) {
+    if (pts.length < 2) {
+      if (pts.length === 1) { ctx.beginPath(); ctx.arc(pts[0].x, pts[0].y, 2.5, 0, 7); ctx.fillStyle = color; ctx.fill(); }
+      return;
+    }
+    ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.lineCap = ctx.lineJoin = "round";
+    ctx.shadowColor = color; ctx.shadowBlur = glow;
+    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length - 1; i++) {  // smooth through the midpoints
+      const mx = (pts[i].x + pts[i + 1].x) / 2, my = (pts[i].y + pts[i + 1].y) / 2;
+      ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+    }
+    const last = pts[pts.length - 1];
+    ctx.lineTo(last.x, last.y);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+  function redrawInk() {
+    if (!ink.ctx) return;
+    ink.ctx.clearRect(0, 0, innerWidth, innerHeight);
+    for (const s of ink.strokes) drawStroke(ink.ctx, s, ink.color, 14);
+    if (ink.cur) drawStroke(ink.ctx, ink.cur, ink.color, 14);
+    placeInkBar();
+  }
+  function inkBox() {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const s of ink.strokes) for (const p of s) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    return x0 === Infinity ? null : { x0, y0, x1, y1 };
+  }
+  function placeInkBar() {
+    const b = inkBox();
+    ink.bar.classList.toggle("show", !!b && !ink.cur);
+    if (!b) return;
+    ink.bar.style.left = clamp((b.x0 + b.x1) / 2, 80, innerWidth - 80) + "px";
+    ink.bar.style.top = clamp(b.y1 + 28, 40, innerHeight - 60) + "px";
+  }
+  function penDown(x, y) { ink.cur = [{ x, y }]; redrawInk(); }
+  function penMove(x, y) {
+    const l = ink.cur[ink.cur.length - 1];
+    if (Math.hypot(x - l.x, y - l.y) < 2.5) return;
+    ink.cur.push({ x, y });
+    drawStroke(ink.ctx, ink.cur.slice(-3), ink.color, 14);  // just the new bit; the whole thing is redrawn on pen up
+  }
+  function penUp() {
+    if (!ink.cur) return;
+    if (ink.cur.length) ink.strokes.push(ink.cur);
+    ink.cur = null;
+    redrawInk();
+  }
+  function setInk(on) {
+    inkLayer();
+    ink.on = on;
+    ink.color = inkColor();
+    document.body.classList.toggle("inking", on);
+    ink.pen?.classList.toggle("on", on);
+    if (!on) penUp();
+    beep(on ? 990 : 520, 0.05);
+  }
+  function clearInk() {
+    ink.strokes = []; ink.cur = null;
+    redrawInk();
+  }
+  function pinInk(text) {
+    penUp();
+    const b = inkBox();
+    if (!b) return false;
+    const pad = 22, w = Math.max(60, b.x1 - b.x0 + pad * 2), h = Math.max(60, b.y1 - b.y0 + pad * 2);
+    const scale = Math.min(1, 900 / Math.max(w, h)) || 1;  // the card comes out the size it was drawn
+    const off = document.createElement("canvas");
+    off.width = Math.round(w * scale); off.height = Math.round(h * scale);
+    const c = off.getContext("2d");
+    c.setTransform(scale, 0, 0, scale, (pad - b.x0) * scale, (pad - b.y0) * scale);
+    for (const s of ink.strokes) drawStroke(c, s, ink.color, 10);
+    const src = off.toDataURL("image/png");
+    const when = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const note = { src, title: text || "Air note", credit: when, note: true };
+    const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+    showImages([note], false, { x: cx, y: cy });
+    if (isMainScreen()) send({ type: "air_note", image: src, text: text || "" });
+    clearInk();
+    setInk(false);
+    return true;
+  }
+  // A typed note pinned by voice ("pin a note saying call the bank"): the words written on glass
+  function textNote(text) {
+    const off = document.createElement("canvas"), c = off.getContext("2d");
+    const words = String(text).split(/\s+/), lines = [];
+    c.font = "600 34px Rajdhani, Orbitron, sans-serif";
+    let line = "";
+    for (const w of words) {
+      const t = line ? line + " " + w : w;
+      if (c.measureText(t).width > 520 && line) { lines.push(line); line = w; } else line = t;
+    }
+    if (line) lines.push(line);
+    off.width = 600; off.height = 60 + lines.length * 44;
+    c.font = "600 34px Rajdhani, Orbitron, sans-serif";
+    c.fillStyle = inkColor(); c.shadowColor = c.fillStyle; c.shadowBlur = 8;
+    lines.forEach((l, i) => c.fillText(l, 30, 58 + i * 44));
+    const src = off.toDataURL("image/png");
+    const when = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    showImages([{ src, title: "Note", credit: when, note: true }], false);
+    if (isMainScreen()) send({ type: "air_note", image: src, text });
+  }
+  // Pinned notes stay on the desk: kept in this browser and put back when the HUD opens
+  const NOTES_KEY = "jarvis-desk-notes";
+  function savedNotes() { try { return JSON.parse(localStorage.getItem(NOTES_KEY) || "[]"); } catch { return []; } }
+  function rememberNote(im) {
+    try {
+      const list = savedNotes().filter((n) => n.src !== im.src);
+      list.push({ src: im.src, title: im.title, credit: im.credit, note: true });
+      localStorage.setItem(NOTES_KEY, JSON.stringify(list.slice(-6)));
+    } catch {}
+  }
+  function forgetNote(it) {
+    if (!it?.data?.note) return;
+    try { localStorage.setItem(NOTES_KEY, JSON.stringify(savedNotes().filter((n) => n.src !== it.data.src))); } catch {}
+  }
+  function deskPen() {
+    if (ink.pen) return ink.pen;
+    ink.pen = document.createElement("button");
+    ink.pen.id = "desk-pen";
+    ink.pen.type = "button";
+    ink.pen.title = "Draw mode: point one finger (or drag the mouse) to draw, then PIN it to the desk";
+    ink.pen.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19l-4 1zM14 7l3 3"/></svg><span>DRAW</span>`;
+    ink.pen.onclick = () => setInk(!ink.on);
+    document.body.appendChild(ink.pen);
+    return ink.pen;
+  }
+
+  // ---------- hands: drawing with a pointed finger, and pose shortcuts for music ----------
+  // Returns true while the hand is drawing (so it doesn't also press or drag things).
+  function inkHand(a, now) {
+    if (!ink.on) return false;
+    const pointing = a.m.pointing && !a.pinch;
+    if (!pointing) { ink.held = 0; if (ink.cur) penUp(); return false; }
+    const p = toScreen(a.m.tip);
+    const dt = clamp((now - (ink.t || now - 33)) / 1000, 0.008, 0.1);
+    ink.t = now;
+    ink.fx = euro(ink.fx, p.x, dt, 1.0, 0.004);
+    ink.fy = euro(ink.fy, p.y, dt, 1.0, 0.004);
+    ink.held ||= now;
+    if (now - ink.held < 180) return true;  // a moment's hold before the pen touches down: no stray first dot
+    if (!ink.cur) penDown(ink.fx.x, ink.fy.x);
+    else penMove(ink.fx.x, ink.fy.x);
+    return true;
+  }
+  // A fist held still for a moment plays or pauses the music; with nothing open, a flick of an open hand skips
+  // tracks (right = next, left = previous). Holodesk only, with a cool-down, so ordinary moves don't set them off.
+  const shortcut = { fistSince: 0, until: 0 };
+  function poseShortcuts(a, now) {
+    if (now < shortcut.until || a.pinchStart?.grab || ink.on) { shortcut.fistSince = 0; return false; }
+    if (a.m.fist && Math.hypot(a.vx || 0, a.vy || 0) < innerWidth * 0.25) {
+      shortcut.fistSince ||= now;
+      if (now - shortcut.fistSince > 750) {
+        shortcut.fistSince = 0; shortcut.until = now + 2200;
+        send({ type: "media", action: "playpause" });
+        deskToast("PLAY / PAUSE");
+        return true;
+      }
+      return false;
+    }
+    shortcut.fistSince = 0;
+    return false;
+  }
+  function deskToast(text) {
+    let t = document.getElementById("desk-toast");
+    if (!t) { t = document.createElement("div"); t.id = "desk-toast"; document.body.appendChild(t); }
+    t.textContent = text;
+    t.classList.remove("show"); void t.offsetWidth; t.classList.add("show");
+    flash(); beep(1180, 0.05);
+  }
+
+  // ================= HOLODESK: your webcam fills the screen and the glass floats over you =================
+  // Pictures, holograms, the bin and your finger cursors all sit on top of the live camera, and the cursor lands on
+  // your real fingertip. Same camera stream as hand tracking, so it costs almost nothing extra.
+  const deskWanted = () => store.get("jarvis-holodesk") === "on";
+  let deskVideo = null;
+  function deskBackground() {
+    if (!deskVideo) {
+      const bg = document.createElement("div");
+      bg.id = "desk-bg";
+      bg.innerHTML = `<video playsinline muted autoplay></video>`;
+      document.body.prepend(bg);
+      deskVideo = bg.querySelector("video");
+    }
+    if (hand.stream && deskVideo.srcObject !== hand.stream) {
+      deskVideo.srcObject = hand.stream;
+      deskVideo.play().catch(() => {});
+    }
+  }
+  function applyDesk() {
+    const on = deskWanted() && canTrackHands();
+    document.body.classList.toggle("holodesk", on);
+    document.getElementById("tg-holodesk")?.classList.toggle("on", on);
+    if (on) deskBackground();
+    else if (deskVideo) deskVideo.srcObject = null;
+    if (on) deskPen();
+    if (on && !deskNotesBack) {  // the notes pinned last time come back onto the desk
+      deskNotesBack = true;
+      const notes = savedNotes();
+      if (notes.length) showImages(notes, false);
+    }
+  }
+  let deskNotesBack = false;
+  async function setHolodesk(on) {
+    if (on && !canTrackHands()) return;
+    const was = deskWanted();
+    store.set("jarvis-holodesk", on ? "on" : "off");
+    if (on) store.set("jarvis-gestures", "on");  // the holodesk is driven by your hands
+    // the camera picture is sharper on the holodesk (1280x720): restart the camera if it's running at the small size
+    if (on !== was && hand.on) { stopHands(); }
+    applyDesk();
+    if (on || handsWanted()) await startHands();
+    applyDesk();
+    updateGestureButton();
+    beep(on ? 880 : 440, 0.07);
+  }
+  document.getElementById("tg-holodesk")?.addEventListener("click", () => setHolodesk(!deskWanted()));
+  if (!canTrackHands()) document.getElementById("tg-holodesk")?.setAttribute("hidden", "");
+  applyDesk();
+
   // ---------- from Jarvis (voice commands) ----------
   function handle(ev) {
     switch (ev.action) {
@@ -1805,6 +2095,10 @@ const Holo = (() => {
       case "video_close": closeVideo(); break;
       case "image": showImages(ev.images || [], ev.replace !== false); break;
       case "image_close": closeImages(); break;
+      case "ink_mode": setInk(ev.on !== false); break;
+      case "ink_pin": if (!pinInk(ev.text)) { if (ev.text) textNote(ev.text); } break;
+      case "ink_clear": clearInk(); setInk(false); break;
+      case "note_text": textNote(ev.text || ""); break;
       case "restore": restoreTrashed(); break;
       case "close": close(); break;
       case "expand": expand(ev.target); break;
@@ -1815,6 +2109,8 @@ const Holo = (() => {
       case "reset": resetView(); break;
       case "gestures_on": setGestures(true); break;
       case "gestures_off": setGestures(false); break;
+      case "holodesk_on": setHolodesk(true); break;
+      case "holodesk_off": setHolodesk(false); break;
     }
   }
 
