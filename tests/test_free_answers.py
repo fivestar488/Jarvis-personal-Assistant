@@ -79,3 +79,54 @@ def test_approving_a_routine_offer_saves_it(monkeypatch):
     steps = routines._load()["morning setup"]["steps"]
     assert [x["args"]["name"] for x in steps] == ["excel", "outlook"]
     assert suggestions.answer(s["id"], True) is None  # can't be answered twice
+
+
+def test_whisper_vocabulary_is_ordered_deduplicated_and_capped(monkeypatch):
+    from jarvis import vocab
+    monkeypatch.setattr(vocab, "_mine", lambda: ["movie night", "Jarvis"])
+    monkeypatch.setattr(vocab, "_people", lambda: ["Priya Natarajan", "priya natarajan"])
+    monkeypatch.setattr(vocab, "_events", lambda: ["Q3 offsite"])
+    monkeypatch.setattr(vocab, "_artists", lambda: (_ for _ in ()).throw(RuntimeError("signed out")))
+    monkeypatch.setattr(vocab, "_apps", lambda: ["App %d" % i for i in range(500)])
+    words = vocab.build()
+    assert words[:9] == vocab.BASE + ["movie night", "Priya Natarajan"]
+    assert "Q3 offsite" in words and words.index("Q3 offsite") < words.index("App 0")
+    assert len(", ".join(words)) <= vocab.MAX_CHARS
+    assert vocab.hint().startswith("Jarvis, holodesk")
+
+
+@pytest.mark.parametrize("written, spoken", [
+    ("Meeting at 4:30 pm.", "Meeting at four thirty p m."),
+    ("It starts at 16:05.", "It starts at four oh five p m."),
+    ("That's $0.40 today.", "That's forty cents today."),
+    ("Total £12.50, sir.", "Total twelve pounds and fifty pence, sir."),
+    ("Press Ctrl+Alt+J.", "Press control alt J."),
+    ("Up 15% at 21°C 🙂", "Up 15 percent at 21 degrees Celsius"),
+    ("Pick 3-5 items, e.g. apples & pears.", "Pick 3 to 5 items, for example apples and pears."),
+])
+def test_local_voice_reads_text_naturally(written, spoken):
+    from jarvis import speech_text
+    assert speech_text.for_local_voice(written) == spoken
+
+
+def test_pronunciation_file(data_dir):
+    from jarvis import speech_text, voice
+    speech_text.FILE.write_text("# comment\nNvidia = en-vidia\nGIF = jif\n", encoding="utf-8")
+    assert voice.speakable("**Nvidia** made a gif.") == "en-vidia made a jif."
+    assert speech_text.words(1250) == "one thousand two hundred and fifty"
+
+
+def test_speech_fixes_and_whisper_fallback(monkeypatch):
+    import numpy as np
+    from jarvis import vocab, voice
+    assert vocab.fix("open the hollow desk and the hollowgram, jervis") == "open the holodesk and the hologram, Jarvis"
+    monkeypatch.setattr(voice, "_moon", {"tr": None, "failed": False, "terms": None})
+    monkeypatch.setattr(voice, "_moonshine_text", lambda audio: (_ for _ in ()).throw(RuntimeError("no model")))
+
+    class FakeWhisper:
+        def transcribe(self, audio, **kw):
+            return [type("Seg", (), {"text": " turn on the holo desk", "no_speech_prob": 0.1})()], None
+    monkeypatch.setattr(voice, "whisper", lambda name=None: FakeWhisper())
+    pcm = (np.zeros(16000, np.float32)).astype(np.int16).tobytes()
+    assert voice.transcribe_pcm(pcm) == "turn on the holodesk"   # Moonshine failed: Whisper took over
+    assert voice._moon["failed"]

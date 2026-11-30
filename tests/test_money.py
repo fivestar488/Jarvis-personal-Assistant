@@ -48,3 +48,18 @@ def test_budget_switches_to_the_cheapest_model(monkeypatch):
 def test_no_budget_means_never_over(monkeypatch):
     monkeypatch.setattr(config, "DAILY_BUDGET", 0)
     assert not spend.over_budget()
+
+
+def test_tool_search_loads_only_everyday_tools_in_full(monkeypatch):
+    from jarvis import tools
+    monkeypatch.setenv("JARVIS_TOOL_SEARCH", "on")
+    listed = tools.tool_list()
+    assert listed[0]["type"].startswith("tool_search_tool")
+    full = [t["name"] for t in listed[1:] if not t.get("defer_loading")]
+    deferred = [t["name"] for t in listed if t.get("defer_loading")]
+    assert set(full) == tools.CORE_TOOLS & set(tools.TOOLS)
+    assert not (tools.CORE_TOOLS - set(tools.TOOLS)), "every everyday tool must exist"
+    assert len(deferred) > len(full) and "api_spend" in deferred
+    assert "api_spend" in tools.more_tools_note()
+    monkeypatch.setenv("JARVIS_TOOL_SEARCH", "off")
+    assert tools.tool_list() == tools.schemas() and tools.more_tools_note() == ""

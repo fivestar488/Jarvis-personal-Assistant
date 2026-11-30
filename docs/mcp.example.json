@@ -1,0 +1,45 @@
+{
+  "_how_to_use": "Say 'set up plug-ins' (or copy this file to data/mcp.json). To switch a plug-in on, move its entry from 'examples' into 'mcpServers', fill in any key it needs, save, and restart Jarvis. 'allow' lists tools that may run without asking you; 'block' lists tools Jarvis may never use. Everything else asks first. Checked 30 Nov 2026 against each project's README.",
+  "mcpServers": {},
+  "examples": {
+    "time": {
+      "_about": "Time zones and conversions. MIT licence (modelcontextprotocol/servers). Needs uv (https://docs.astral.sh/uv/).",
+      "command": "uvx",
+      "args": ["mcp-server-time"],
+      "allow": ["get_current_time", "convert_time", "get_time_ago"]
+    },
+    "fetch": {
+      "_about": "Reads a web page as text. MIT licence (modelcontextprotocol/servers). Needs uv. What it reads counts as outside text, so actions afterwards ask you first.",
+      "command": "uvx",
+      "args": ["mcp-server-fetch"],
+      "env": {"PYTHONIOENCODING": "utf-8"},
+      "allow": ["fetch"]
+    },
+    "playwright": {
+      "_about": "A real web browser Jarvis can drive (open pages, click, type). Apache-2.0 licence (microsoft/playwright-mcp). Needs Node.js 20+. Clicks and typing ask you first; running raw code is blocked.",
+      "command": "npx",
+      "args": ["@playwright/mcp@latest"],
+      "allow": ["browser_snapshot", "browser_take_screenshot", "browser_tabs"],
+      "block": ["browser_run_code_unsafe", "browser_evaluate"]
+    },
+    "todoist": {
+      "_about": "Your Todoist tasks. MIT licence (Doist). Needs Node.js. The README doesn't say which key the local version needs; if it asks, add TODOIST_API_KEY from Todoist > Settings > Integrations > Developer.",
+      "command": "npx",
+      "args": ["-p", "@todoist/mcp", "todoist-mcp"],
+      "env": {"TODOIST_API_KEY": "paste-your-todoist-api-token"}
+    },
+    "github": {
+      "_about": "Your GitHub repos, issues and pull requests. MIT licence (github/github-mcp-server). Needs Docker Desktop. Make a token at github.com/settings/tokens; GITHUB_READ_ONLY=1 keeps it to reading.",
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "-e", "GITHUB_READ_ONLY", "ghcr.io/github/github-mcp-server"],
+      "env": {"GITHUB_PERSONAL_ACCESS_TOKEN": "paste-your-github-token", "GITHUB_READ_ONLY": "1"}
+    },
+    "notion": {
+      "_about": "Your Notion pages. MIT licence (makenotion/notion-mcp-server), but Notion no longer maintains this one and recommends their hosted version. Needs Node.js and an integration token from notion.so/my-integrations.",
+      "command": "npx",
+      "args": ["-y", "@notionhq/notion-mcp-server"],
+      "env": {"NOTION_TOKEN": "paste-your-notion-token"}
+    }
+  },
+  "_home_assistant": "Home Assistant (ha-mcp, MIT) recommends installing its own integration in Home Assistant and connecting by web address, not the way above. Its setup page: https://homeassistant-ai.github.io/ha-mcp/setup/"
+}

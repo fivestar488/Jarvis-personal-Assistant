@@ -361,9 +361,17 @@ def _wave5(t):
         off = t.endswith(" off") or t.startswith(("turn off", "switch off"))
         return tools.run("all_local_voice", {"on": not off})[0] if "all_local_voice" in tools.TOOLS else None
 
+    if re.fullmatch(r"(?:set up|add|edit|open) (?:my |some |the )?(?:plug-?ins|mcp(?: servers| tools)?)", t):
+        from . import mcp_client
+        return mcp_client.set_up()
     if re.fullmatch(r"(?:list|show|what are) (?:my |the )?mcp(?: tools| servers| plugins)?|my mcp tools", t):
         from . import mcp_client
         return mcp_client.mcp_tools()
+
+    if re.fullmatch(r"(?:edit|open|change|fix) (?:my |the )?pronunciations?(?: list| file)?|"
+                    r"(?:teach you|learn) (?:how to say|to pronounce) (?:a word|words|names)", t):
+        from . import speech_text
+        return speech_text.edit_pronunciations()
 
     # trigger phrases and the routine spotter
     if re.fullmatch(r"(?:edit|open|change) (?:my |the )?triggers?(?: file| phrases?)?|add a trigger(?: phrase)?", t):

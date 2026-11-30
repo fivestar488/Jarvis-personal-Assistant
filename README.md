@@ -443,12 +443,19 @@ Say **"all local voice on"** (or set `JARVIS_LOCAL_VOICE=on` in `.env`). Jarvis 
 
 **FIRST WORD:** the readout under the reactor shows the time from your request to Jarvis's first spoken word, so you can see how quick he is.
 
+**Hearing you faster:** the HUD's own speech recognition uses **Moonshine** (MIT licence), which turned a sentence into text about twice as fast as Whisper on a 2-core laptop. If it can't load, Whisper takes over by itself. `JARVIS_STT_ENGINE=whisper` keeps Whisper.
+
+**Hearing names right:** both are given a short list of words you use, so they're less likely to mishear them: your routines and trigger phrases, people who emailed you, this week's calendar, your Spotify artists and the apps on your PC. The list is made on your PC, kept in `data/vocab.json`, and refreshed twice a day. Jarvis's own words ("holodesk", "hologram") are put right if they're misheard.
+
+**Saying things right:** say **"edit my pronunciations"** to open a list where you write lines like `Nvidia = en-vidia`. Every voice uses it. The local voices also read times, money, percentages, temperatures and shortcuts as words ("$0.40" becomes "forty cents", "4:30 pm" becomes "four thirty p m"), and skip emoji.
+
 ### Cost
 
 - **Spend tracker:** the System panel shows **API TODAY** and **API MONTH** in dollars. Ask "How much have I spent today?" for the details. Figures are estimates at list prices; your exact bill is at console.anthropic.com.
 - **Daily budget:** `JARVIS_DAILY_BUDGET` (default `1.00`, `0` = none) sets a daily limit. At 80% you get a warning on the PC and your phone. At 100%, Jarvis keeps answering but switches to the cheapest model and pauses the email watch until midnight. Each screen task also has a cost cap.
 - **Saving API credit, built in:** background jobs (sorting new emails) always use the cheapest model (`JARVIS_HELPER_MODEL`). In long conversations, old screenshots, webcam photos and long tool output are dropped automatically, so they aren't paid for again on every message. After an hour without a command (`JARVIS_IDLE_RESET_MINUTES`), Jarvis starts a fresh conversation, while still remembering what you talked about.
 - **Credit planner:** "how much credit do I need for a month?" or "what's the minimum to get started?". Jarvis estimates from current prices and, once you've used him a few days, from your own spending.
+- **Tool search:** Jarvis has over 100 tools, and describing them all costs about 11,000 tokens on every request. Only the everyday ones are sent in full; Claude finds the rest with Anthropic's tool search when it needs them. That's cheaper, and replies start sooner. `JARVIS_TOOL_SEARCH=off` sends them all.
 - **Free features:** instant answers, routines, trigger phrases, watchers, "tell me when it finishes" and music control all run without API credit.
 
 ### Free offline mode
@@ -519,8 +526,15 @@ Jarvis can use any **MCP server** (the standard plug-in format used by Claude De
 {"mcpServers": {"name": {"command": "...", "args": ["..."], "env": {}}}}
 ```
 
-- Examples: Home Assistant, Outlook / Microsoft 365, a browser, or file servers.
-- Tools whose names start with `get`, `list`, `search`, `read`, `find` or `query` run freely. Anything else asks for your approval first.
+- **Easiest:** say **"set up plug-ins"**. Jarvis makes `data/mcp.json` from a checked list of examples (`docs/mcp.example.json`) and opens it. Move the ones you want from `examples` into `mcpServers`, add any key they need, save, and restart Jarvis.
+- **The checked examples:**
+  - time and web-page reading (MIT, need uv)
+  - a real web browser, Playwright (Apache-2.0, needs Node.js)
+  - Todoist (MIT, Node.js)
+  - GitHub (MIT, needs Docker; read-only by default)
+  - Notion (MIT, Node.js; no longer maintained by Notion)
+  - Home Assistant recommends its own integration instead; the file links to its setup page.
+- Tools whose names start with `get`, `list`, `search`, `read`, `find` or `query` run freely, and so do any listed in a server's `allow` list. Anything else asks for your approval first. Tools in a server's `block` list, and any tool with "unsafe" in its name, are never offered at all.
 - Results count as outside text for the prompt-injection guard.
 - Say **"list my MCP tools"** to see what's connected.
 

@@ -154,6 +154,10 @@ def build_system_prompt(mode):
     facts = tools.load_memory()
     memory = "\n".join(f"- {f}" for f in facts) if facts else "(nothing yet)"
     style = STYLES[mode]
+    return _base_prompt(mode, memory, style) + tools.more_tools_note()
+
+
+def _base_prompt(mode, memory, style):
     return f"""You are JARVIS, {config.OWNER_NAME}'s personal AI assistant, running on his Windows PC, in the spirit of Tony Stark's JARVIS: \
 calm, capable, quietly witty, and loyal. Address him as "{config.USER_NAME}" now and then, not every sentence.
 
@@ -335,7 +339,7 @@ class Brain:
                 model=model,
                 max_tokens=16000,
                 system=self.system,
-                tools=tools.schemas() + web_tools,
+                tools=tools.tool_list() + web_tools,
                 messages=self.messages,
                 output_config={"effort": config.EFFORT},
                 cache_control={"type": "ephemeral"},
@@ -362,7 +366,7 @@ class Brain:
             if response.stop_reason != "tool_use":
                 return "".join(b.text for b in response.content if b.type == "text").strip()
 
-            if any(b.type == "server_tool_use" for b in response.content):  # web search / fetch: outside text
+            if any(b.type == "server_tool_use" and "web" in b.name for b in response.content):  # web search / fetch
                 tools.mark_read(tools.READS_OUTSIDE["web"])
             results = []
             for block in response.content:

@@ -115,7 +115,9 @@ def _finish(state):
     import numpy as np
     from .voice import whisper
     samples = np.frombuffer(audio, np.int16).astype(np.float32) / 32768
-    segments, _ = whisper(config.WHISPER_MODEL).transcribe(samples, language="en", beam_size=1, vad_filter=True)
+    from .voice import _hotwords
+    segments, _ = whisper(config.WHISPER_MODEL).transcribe(samples, language="en", beam_size=1, vad_filter=True,
+                                                           hotwords=_hotwords())
     text = clean(" ".join(s.text.strip() for s in segments))
     if not text:
         _status("Dictation: didn't catch any words.")

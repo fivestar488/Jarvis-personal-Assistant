@@ -50,6 +50,37 @@ def schemas():
     return [t["schema"] for t in TOOLS.values()]
 
 
+# Tool search: Jarvis has 100+ tools (more with MCP plug-ins), and describing them all costs about 11,000 tokens on
+# every request. So only the everyday ones below are sent in full; the rest are "deferred": Claude searches for the
+# one it needs (a server-side search, no extra round trip) and only that one's description is loaded. Cheaper, and
+# the reply starts sooner. JARVIS_TOOL_SEARCH=off sends every tool in full, as before.
+CORE_TOOLS = {"get_datetime", "open_application", "close_application", "open_url", "google_search", "media_control",
+              "media_session", "set_reminder", "list_reminders", "cancel_reminder", "acknowledge_reminder",
+              "get_weather", "get_headlines", "take_screenshot", "whats_this", "calendar_events", "gmail_search",
+              "gmail_read", "gmail_draft", "remember", "save_note", "read_notes", "show_image", "show_hologram",
+              "hologram_control", "spotify_play", "spotify_control", "type_text", "press_keys", "run_powershell",
+              "find_files", "open_path", "system_status", "daily_note", "run_routine", "put_on_desk"}
+TOOL_SEARCH = {"type": "tool_search_tool_bm25_20251119", "name": "tool_search_tool_bm25"}
+
+
+def tool_list():
+    """The tools for a Claude request: the everyday ones in full, everything else found by tool search."""
+    if os.getenv("JARVIS_TOOL_SEARCH", "on").strip().lower() in ("off", "0", "false", "no"):
+        return schemas()
+    core = [t["schema"] for n, t in TOOLS.items() if n in CORE_TOOLS]
+    rest = [{**t["schema"], "defer_loading": True} for n, t in TOOLS.items() if n not in CORE_TOOLS]
+    return [TOOL_SEARCH] + core + rest
+
+
+def more_tools_note():
+    """For the system prompt: the names of the tools that aren't loaded up front, so Claude knows to search."""
+    if os.getenv("JARVIS_TOOL_SEARCH", "on").strip().lower() in ("off", "0", "false", "no"):
+        return ""
+    names = sorted(n for n in TOOLS if n not in CORE_TOOLS and not n.startswith("mcp_"))
+    return ("\n\nMore tools you have, beyond the ones loaded: " + ", ".join(names) + ", plus any plug-in tools "
+            "named mcp_*. Find one with tool search (search by what it does) before saying you can't do something.")
+
+
 # ---- the prompt-injection guard ----
 # Text from outside (emails, web pages, files, the screen, calendar invites) could carry instructions written by
 # someone else. So once a request has read anything like that, every action that changes something needs his

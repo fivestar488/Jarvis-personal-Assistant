@@ -33,6 +33,7 @@ pyttsx3==2.99
 SpeechRecognition==3.17.0
 PyAudio==0.2.14
 faster-whisper==1.2.1
+moonshine-voice==0.1.6
 numpy==2.5.4
 pypdf==6.21.4
 

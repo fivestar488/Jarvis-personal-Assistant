@@ -5,7 +5,8 @@ MCP is the standard plug-in format Claude Desktop uses. List servers in data/mcp
     {"mcpServers": {"home": {"command": "uvx", "args": ["some-mcp-server"], "env": {"TOKEN": "..."}}}}
 
 At startup Jarvis starts each one, and its tools become Jarvis's own, named mcp_<server>_<tool>. Safety:
-- tools whose names start with get/list/search/read/find/query/fetch/describe run freely;
+- tools whose names start with get/list/search/read/find/query/fetch/describe, or that a server's "allow" list
+  names, run freely; a server's "block" list (and any tool called "...unsafe...") is never offered at all;
 - anything else asks for approval first, showing exactly what it'll send;
 - whatever an MCP tool returns counts as outside text for the prompt-injection guard (see tools.py).
 "List my MCP tools" shows what's connected.
@@ -47,10 +48,12 @@ def _text(result):
     return text[:12000]
 
 
-def _register(server, t):
+def _register(server, t, spec):
+    if t.name in (spec.get("block") or []) or "unsafe" in t.name.lower():
+        return False  # never offered to Claude at all
     name = f"mcp_{_safe(server)}_{_safe(t.name)}"[:64]
     schema = getattr(t, "input_schema", None) or getattr(t, "inputSchema", None) or {"type": "object", "properties": {}}
-    read_only = bool(READ_ONLY.match(t.name))
+    read_only = bool(READ_ONLY.match(t.name)) or t.name in (spec.get("allow") or [])
     tools.READS_OUTSIDE[name] = f"the {server} tool"
     if not read_only:
         tools.ACTS.add(name)
@@ -66,6 +69,7 @@ def _register(server, t):
     tools.TOOLS[name] = {"fn": call, "schema": {
         "name": name, "input_schema": schema if schema.get("type") == "object" else {"type": "object", "properties": {}},
         "description": (f"[{server}, via MCP{'' if read_only else ', asks him first'}] " + (t.description or t.name))[:900]}}
+    return True
 
 
 async def _serve(name, spec, ready):
@@ -79,16 +83,32 @@ async def _serve(name, spec, ready):
                 await session.initialize()
                 listed = (await session.list_tools()).tools
                 room = MAX_TOOLS - sum(1 for n in tools.TOOLS if n.startswith("mcp_"))
-                for t in listed[:max(0, room)]:
-                    _register(name, t)
+                added = 0
+                for t in listed:
+                    if added >= room:
+                        break
+                    added += bool(_register(name, t, spec))
                 _sessions[name] = session
-                _status[name] = f"connected ({min(len(listed), max(0, room))} tools)"
+                _status[name] = f"connected ({added} tools)"
                 ready.set()
                 await asyncio.Event().wait()  # stay connected while Jarvis runs
     except Exception as e:
         _status[name] = f"couldn't start: {type(e).__name__}: {e}"[:300]
         log.quiet(e)
         ready.set()
+
+
+EXAMPLE = config.ROOT / "docs" / "mcp.example.json"
+
+
+def set_up():
+    """'Set up plug-ins': make data/mcp.json from the vetted examples (if it isn't there yet) and open it."""
+    import subprocess
+    if not CONFIG_FILE.exists():
+        CONFIG_FILE.write_text(EXAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
+    subprocess.Popen(["notepad.exe", str(CONFIG_FILE)])
+    return ("Your plug-in file is open in Notepad, sir. Move the ones you want from 'examples' into 'mcpServers', "
+            "add any key they need, save, and restart me.")
 
 
 def load_config():

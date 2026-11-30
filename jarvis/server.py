@@ -19,7 +19,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import (briefing, mcp_client, captions, cliphistory, commute, config, deskcards, devices, email_watch, feeds, filesearch, focus,
+from . import (briefing, mcp_client, vocab, captions, cliphistory, commute, config, deskcards, devices, email_watch, feeds, filesearch, focus,
                google_tools, hologram, journal, media, meetings, memory_tidy, minutes, network, notify, packages,
                perimeter, screen_agent, security, spend, spotter, standing, standup, subscriptions, suggestions,
                telegram_bot, tools, triggers, undo, vitals, wakeword, watchers, wrap)
@@ -49,7 +49,7 @@ async def lifespan(_app):
     if captions.strip_on():
         captions.start_strip()
     for job in (vitals, perimeter, filesearch, journal, wrap, cliphistory, focus, standing, wakeword, packages,
-                subscriptions, commute, media, spotter, mcp_client):
+                subscriptions, commute, media, spotter, mcp_client, vocab):
         try:
             job.start()
         except Exception as e:

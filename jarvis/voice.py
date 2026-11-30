@@ -15,6 +15,8 @@ def speakable(text):
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
     text = re.sub(r"https?://\S+", "", text)
     text = re.sub(r"[*_#`>|]", "", text)
+    from .speech_text import pronounce
+    text = pronounce(text)  # his own pronunciation list (data/pronounce.txt)
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -223,7 +225,8 @@ def _sapi(text, rate_pct):
 
 def local_tts(text, rate_pct=0):
     """Text -> WAV bytes, made entirely on this PC."""
-    text = speakable(text)
+    from .speech_text import for_local_voice
+    text = for_local_voice(speakable(text))  # times, money, symbols... in words the local voices read well
     if not text:
         return b""
     with _local_lock:  # one at a time: neither engine likes being used from two threads at once
@@ -248,23 +251,86 @@ def whisper(name=None):
     return _whisper[name]
 
 
+def _hotwords():
+    """Names Whisper should expect (your apps, contacts, routines, artists...: see vocab.py), or None."""
+    try:
+        from . import vocab
+        return vocab.hint() or None
+    except Exception:
+        return None
+
+
 def warm_whisper():
     """Load the HUD's model and run it once, so your first command isn't the slow one."""
     import numpy as np
+    if _use_moonshine():
+        try:
+            _moonshine_text(np.zeros(16000, np.float32))
+            return
+        except Exception as e:
+            _moon["failed"] = True
+            from . import log
+            log.quiet(e)
     segments, _ = whisper().transcribe(np.zeros(16000, np.float32), language="en", vad_filter=True)
     list(segments)
+
+
+# ---- Moonshine: faster speech recognition on a weak laptop ----
+# On a 2-core laptop Moonshine's small model turned a spoken sentence into text in 0.3-0.8 s, against 1.2-1.4 s for
+# Whisper, just as accurately. So the HUD's own speech recognition uses it when it's installed (moonshine-voice,
+# MIT licence), with the names Jarvis expects (vocab.py) as hints, and falls back to Whisper if anything goes
+# wrong. JARVIS_STT_ENGINE=whisper keeps Whisper. (Downloads its ~30 MB model the first time.)
+_moon = {"tr": None, "failed": False, "terms": None}
+_moon_lock = threading.Lock()
+
+
+def _use_moonshine():
+    return os.getenv("JARVIS_STT_ENGINE", "auto").strip().lower() in ("auto", "moonshine") and not _moon["failed"]
+
+
+def _moonshine():
+    with _moon_lock:
+        if _moon["tr"] is None:
+            from moonshine_voice import ModelArch, get_model_for_language
+            from moonshine_voice.transcriber import Transcriber
+            path, arch = get_model_for_language("en", ModelArch.TINY_STREAMING, on_progress=lambda *a: None)
+            _moon["tr"] = Transcriber(path, arch)
+        try:  # the names Jarvis expects to hear, refreshed when the list changes
+            from . import vocab
+            terms = [w for w in vocab.hint().split(", ") if w and "," not in w][:60]
+            if terms != _moon["terms"]:
+                _moon["tr"].set_keyterms(terms)
+                _moon["terms"] = terms
+        except Exception:
+            pass
+        return _moon["tr"]
+
+
+def _moonshine_text(audio):
+    tr = _moonshine()
+    with _moon_lock:
+        result = tr.transcribe_without_streaming(audio.tolist())
+    return " ".join(line.text.strip() for line in result.lines).strip()
 
 
 def transcribe_pcm(pcm):
     """16 kHz mono 16-bit PCM bytes (what the HUD sends) -> text. Empty if it was just noise."""
     import numpy as np
+    from .vocab import fix
     audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768
     if len(audio) < 16000 * 0.3:
         return ""
-    segments, _ = whisper().transcribe(audio, language="en", beam_size=1, vad_filter=True,
+    if _use_moonshine():
+        try:
+            return fix(_moonshine_text(audio))
+        except Exception as e:  # not installed, or the model couldn't load: Whisper from now on
+            _moon["failed"] = True
+            from . import log
+            log.quiet(e)
+    segments, _ = whisper().transcribe(audio, language="en", beam_size=1, vad_filter=True, hotwords=_hotwords(),
                                        initial_prompt="A conversation with Jarvis.", condition_on_previous_text=False)
     # Whisper "hears" words like "Thank you." in background noise; drop segments it isn't sure contain speech.
-    return " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.6).strip()
+    return fix(" ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.6).strip())
 
 
 class Ears:
@@ -289,7 +355,7 @@ class Ears:
                 return None
         import numpy as np
         samples = np.frombuffer(audio.get_raw_data(convert_rate=16000, convert_width=2), np.int16).astype(np.float32) / 32768
-        segments, _ = self.model.transcribe(samples, language="en", beam_size=1, vad_filter=True)
+        segments, _ = self.model.transcribe(samples, language="en", beam_size=1, vad_filter=True, hotwords=_hotwords())
         text = " ".join(s.text for s in segments).strip()
         return text or None
 
