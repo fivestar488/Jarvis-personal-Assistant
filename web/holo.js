@@ -1850,6 +1850,7 @@ const Holo = (() => {
     redrawInk();
   }
   function inkColor() {
+    if (document.body.classList.contains("holodesk")) return "#f4f8ff";  // white ink on the clear-glass holodesk
     const c = getComputedStyle(document.body).getPropertyValue("--cyan-hi").trim();
     return c || "#7fe3ff";
   }
