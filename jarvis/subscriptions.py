@@ -15,6 +15,7 @@ import time
 
 from . import config, notify, privacy
 from .tools import S, tool
+from . import log
 
 FILE = config.DATA_DIR / "subscriptions.json"
 QUERY = ('(receipt OR "your subscription" OR renewal OR renews OR "membership" OR "billing statement" OR invoice OR '
@@ -236,8 +237,8 @@ def start():
                 if (dt.date.today() - dt.date.fromisoformat(last)).days >= SCAN_DAYS:
                     scan()
                 warn_due()
-            except Exception:
-                pass
+            except Exception as _e:
+                log.quiet(_e)
             time.sleep(20 * 60 if backlog else 6 * 3600)
     threading.Thread(target=loop, daemon=True, name="subscriptions").start()
 

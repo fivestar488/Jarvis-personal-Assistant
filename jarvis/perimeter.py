@@ -16,6 +16,7 @@ import time
 
 from . import config
 from .tools import tool
+from . import log
 
 DEVICES_FILE = config.DATA_DIR / "known_devices.json"
 LEARN_DAYS = 2
@@ -168,6 +169,6 @@ def start():
             check_from, last = last, dt.datetime.now()
             try:
                 _tick(check_from)
-            except Exception:
-                pass
+            except Exception as _e:
+                log.quiet(_e)
     threading.Thread(target=loop, daemon=True, name="perimeter").start()

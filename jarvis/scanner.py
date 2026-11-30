@@ -17,6 +17,7 @@ import urllib.request
 
 from . import config, tools
 from .tools import S, tool
+from . import log
 
 SCAN_SCHEMA = {
     "type": "object",
@@ -298,8 +299,8 @@ def _load_local_vision():
         req = urllib.request.Request(config.OLLAMA_URL.rstrip("/") + "/api/generate", body,
                                      {"Content-Type": "application/json"})
         urllib.request.urlopen(req, timeout=300).read()
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
 
 
 def start_watching():

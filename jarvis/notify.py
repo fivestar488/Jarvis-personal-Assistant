@@ -9,6 +9,7 @@ import json
 import threading
 
 from . import config
+from . import log
 
 VAPID_KEY_FILE = config.DATA_DIR / "push_vapid.pem"
 SUBSCRIPTIONS_FILE = config.DATA_DIR / "push_subscriptions.json"
@@ -92,5 +93,5 @@ def push(title, message, image_url=None):
         except WebPushException as e:
             if e.response is not None and e.response.status_code in (404, 410):
                 unsubscribe(sub.get("endpoint"))  # the phone uninstalled the app or turned alerts off
-        except Exception:
-            pass
+        except Exception as _e:
+            log.quiet(_e)

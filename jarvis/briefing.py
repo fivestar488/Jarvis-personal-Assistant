@@ -4,6 +4,7 @@ import datetime as dt
 import re
 
 from . import config, feeds, google_tools
+from . import log
 
 
 def _time(iso):
@@ -42,8 +43,8 @@ def greeting(opening=None):
         c = w["current"]
         town = w["location"]["name"].split(",")[0]
         lines.append(f"It's {c['temp']} degrees and {c['text'].lower()} in {town}.")
-    except Exception:
-        pass  # no internet: skip the weather rather than fail the greeting
+    except Exception as _e:  # no internet: skip the weather rather than fail the greeting
+        log.quiet(_e)
 
     if now.hour < 12:  # mornings: yesterday's meal log, and anything private add-ons (jarvis/local/) want to say
         from . import meals, tools
@@ -51,15 +52,15 @@ def greeting(opening=None):
             line = meals.yesterday_line()
             if line:
                 lines.append(line)
-        except Exception:
-            pass
+        except Exception as _e:
+            log.quiet(_e)
         for ext in tools.LOCAL_EXTENSIONS:
             try:
                 line = ext.morning_line() if hasattr(ext, "morning_line") else ""
                 if line:
                     lines.append(line)
-            except Exception:
-                pass  # an add-on offline or failing: skip it rather than fail the greeting
+            except Exception as _e:  # an add-on offline or failing: skip it rather than fail the greeting
+                log.quiet(_e)
 
     if google_tools.connected():
         try:
@@ -73,8 +74,8 @@ def greeting(opening=None):
                 listed = items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
                 more = f", plus {len(upcoming) - 3} more" if len(upcoming) > 3 else ""
                 lines.append(f"You have {len(upcoming)} thing{'s' if len(upcoming) > 1 else ''} left today: {listed}{more}.")
-        except Exception:
-            pass
+        except Exception as _e:
+            log.quiet(_e)
 
     lines.append("How can I help?")
     return " ".join(lines)

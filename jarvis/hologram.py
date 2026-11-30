@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import config, tools
 from .tools import S, tool
+from . import log
 
 PANELS = {
     "weather": r"weather|forecast|atmospherics",
@@ -256,8 +257,8 @@ def find_web_images(query, count=1):
         pages = sorted(data.get("query", {}).get("pages", []), key=lambda p: p.get("index", 99))
         for p in pages[:1]:  # the subject's own article; more pictures come from Commons
             add((p.get("thumbnail") or {}).get("source"), p.get("title", query), "Wikipedia")
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
     if len(found) < count:
         try:
             data = _wiki_json("commons.wikimedia.org", {"action": "query", "generator": "search",
@@ -269,8 +270,8 @@ def find_web_images(query, count=1):
                 info = (p.get("imageinfo") or [{}])[0]
                 if info.get("mime", "").startswith("image/") and len(found) < count:
                     add(info.get("thumburl") or info.get("url"), query, "Wikimedia Commons")
-        except Exception:
-            pass
+        except Exception as _e:
+            log.quiet(_e)
     return found[:count]
 
 
@@ -383,8 +384,8 @@ def save_air_note(image, text=""):
         from . import dailynote
         label = " ".join(str(text).split())[:200]
         dailynote.add(f"Air note: {label}" if label else f"Pinned an air note on the holodesk ({path.name})")
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
     return path
 
 

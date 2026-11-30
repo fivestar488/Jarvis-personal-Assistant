@@ -12,6 +12,7 @@ import urllib.request
 
 from . import config, privacy, tools
 from .tools import tool
+from . import log
 
 FOLDER = config.DATA_DIR / "meetings"
 SUMMARY_PROMPT = (
@@ -150,8 +151,8 @@ def end():
     try:
         from . import notify
         threading.Thread(target=notify.push, args=("Meeting notes", text[:900]), daemon=True).start()
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
     actions = [line[2:].strip() for line in text.splitlines() if line.strip().startswith("- ")]
     summary = text.split("Action items:")[0].strip()
     spoken = f"Meeting mode off, after {minutes_long} minute{'s' if minutes_long != 1 else ''}. {summary}"

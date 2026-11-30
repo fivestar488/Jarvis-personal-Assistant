@@ -11,6 +11,7 @@ import time
 from . import config, tools
 from .tools import S, tool
 from .vitals import Progress
+from . import log
 
 OPEN_HOUSE_APPS = [a.strip() for a in (config.OPEN_HOUSE or "").split(",") if a.strip()]
 
@@ -44,8 +45,8 @@ def clean_slate():
     p.step(0, "Windows minimised")
     try:
         pyperclip.copy("")
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
     p.step(1, "Clipboard cleared")
     for i in (2, 3, 4):
         time.sleep(1)

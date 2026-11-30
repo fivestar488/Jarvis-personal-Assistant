@@ -18,6 +18,7 @@ import webbrowser
 from pathlib import Path
 
 from . import config
+from . import log
 
 TOOLS: dict[str, dict] = {}
 
@@ -49,15 +50,59 @@ def schemas():
     return [t["schema"] for t in TOOLS.values()]
 
 
+# ---- the prompt-injection guard ----
+# Text from outside (emails, web pages, files, the screen, calendar invites) could carry instructions written by
+# someone else. So once a request has read anything like that, every action that changes something needs his
+# approval first, with the reason shown, for the rest of that request. Enforced here, not left to the AI.
+READS_OUTSIDE = {
+    "gmail_search": "an email", "gmail_read": "an email", "read_file": "a file", "list_directory": "file names",
+    "find_files": "file names", "get_clipboard": "the clipboard", "clipboard_history": "the clipboard",
+    "whats_this": "the screen", "take_screenshot": "the screen", "look_through_camera": "the camera",
+    "ask_my_files": "your files", "calendar_events": "calendar invites", "get_headlines": "news headlines",
+    "packages": "shipping emails", "subscriptions": "receipt emails", "put_on_desk": "the screen",
+    "scan_desk": "a scanned page", "situation_report": "emails", "standup": "window titles",
+    "activity_journal": "window titles", "web": "a web page"}
+ACTS = {"type_text", "press_keys", "write_file", "open_url", "open_path", "open_application", "set_clipboard",
+        "save_routine", "delete_routine", "run_routine", "remember", "forget", "gmail_draft", "gmail_mark_read",
+        "calendar_create_event", "add_watcher", "remove_watcher", "standing_orders", "set_reminder", "do_on_screen",
+        "set_personality", "stop_security_mode", "start_security_mode", "desk_scanner_mode", "set_listening_paused",
+        "run_protocol", "new_phone_key", "spotify_add_to_playlist", "meeting_mode", "play_youtube", "block_time",
+        "daily_note", "save_note", "tell_me_when", "trip"}
+turn = {"read": None}
+
+
+def new_turn():
+    turn["read"] = None
+
+
+def mark_read(source):
+    turn["read"] = turn["read"] or source
+
+
+def _guard(name, args):
+    if turn["read"] and name in ACTS:
+        shown = ", ".join(f"{k}={str(v)[:120]!r}" for k, v in (args or {}).items())
+        if not confirm(f"After reading {turn['read']}, Jarvis wants to: {name.replace('_', ' ')}({shown}). "
+                       "That text came from outside, so check it's what you asked for. Allow?"):
+            return "He declined. Don't try this action again in this request; tell him what you wanted to do."
+    return None
+
+
 def run(name, args):
     """Run a tool. Returns (content, is_error)."""
     if name not in TOOLS:
         return f"Unknown tool: {name}", True
     from . import privacy
+    blocked = _guard(name, args)
+    if blocked:
+        return blocked, True
     try:  # secrets in files, the clipboard, emails or pages are blanked out before the AI sees them
-        return privacy.redact_content(TOOLS[name]["fn"](**args)), False
+        result = privacy.redact_content(TOOLS[name]["fn"](**args)), False
     except Exception as e:  # report failures back to Claude so it can recover
         return privacy.redact(f"{type(e).__name__}: {e}"), True
+    if name in READS_OUTSIDE:
+        mark_read(READS_OUTSIDE[name])
+    return result
 
 
 def confirm(question):
@@ -559,8 +604,8 @@ def start_reminders():
         while True:
             try:
                 check_reminders()
-            except Exception:
-                pass
+            except Exception as _e:
+                log.quiet(_e)
             time.sleep(3)
 
     _reminder_loop = threading.Thread(target=loop, daemon=True)
@@ -657,7 +702,8 @@ def read_notes():
 from . import (boards, cliphistory, commute, credit, dailynote, desktop, filesearch, finish, focus,  # noqa: E402,F401
                google_tools, hologram, journal, meals, memory_tidy, minutes, modes, packages, perimeter, personality,
                planner, pointer, protocols, routines, scanner, security, spend, spotify_tools, standing,
-               subscriptions, tour, trips, tutor, undo, vitals, wakeword, watchers, wrap)  # (importing them registers their tools)
+               subscriptions, tour, trips, tutor, undo, vitals, wakeword, watchers, wrap,
+               deskcards, mcp_client, media, screen_agent, spotter, standup, triggers)  # (importing them registers their tools)
 
 
 def _load_local_extensions():

@@ -15,6 +15,7 @@ import urllib.parse
 
 from . import config, notify, privacy
 from .tools import S, tool
+from . import log
 
 FILE = config.DATA_DIR / "packages.json"
 QUERY = ('(shipped OR dispatched OR "out for delivery" OR delivered OR "tracking number" OR "on its way" OR '
@@ -155,8 +156,8 @@ def where():
     if not local_brain.using_local():  # (the slow local model only reads emails in the background)
         try:
             check(announce=False)
-        except Exception:
-            pass  # offline or no credit: show what we already know
+        except Exception as _e:  # offline or no credit: show what we already know
+            log.quiet(_e)
     parcels = [p for p in _load()["parcels"] if p["status"] != "delivered"]
     if not parcels:
         recent = [p for p in _load()["parcels"] if p["status"] == "delivered"]
@@ -197,8 +198,8 @@ def start():
         while True:
             try:
                 check()
-            except Exception:
-                pass
+            except Exception as _e:
+                log.quiet(_e)
             time.sleep(15 * 60 if backlog else CHECK_HOURS * 3600)
     threading.Thread(target=loop, daemon=True, name="packages").start()
 

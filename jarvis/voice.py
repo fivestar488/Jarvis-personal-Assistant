@@ -1,4 +1,5 @@
-"""Ears (microphone -> text, using Whisper locally) and mouth (text -> speech, using Microsoft Edge neural voices)."""
+"""Ears (microphone -> text, using Whisper locally) and mouth (text -> speech, using Microsoft Edge neural voices,
+or a voice made on this PC: see "the all-local voice" below)."""
 import asyncio
 import os
 import re
@@ -83,26 +84,154 @@ def _shift(base, delta, unit):
 
 
 async def synthesize(text, tone="auto", level=None):
-    """Text -> MP3 bytes in Jarvis's voice. tone: 'auto' (see tone_for), None, or a name from TONES."""
-    import edge_tts
+    """Text -> audio bytes (MP3 online, WAV when made locally) in Jarvis's voice. tone: 'auto' (see tone_for),
+    None, or a name from TONES."""
     if tone == "auto":
         tone = tone_for(text, level)
     rate_d, volume_d, pitch_d = TONES.get(tone, (0, 0, 0))
     rate, volume = _shift(config.VOICE_RATE, rate_d, "%"), _shift("+0%", volume_d, "%")
     pitch = _shift(config.VOICE_PITCH, pitch_d, "Hz")
-    key = (speakable(text), config.VOICE, rate, volume, pitch)
+    local = local_voice_on()
+    key = (speakable(text), "local" if local else config.VOICE, rate, volume, pitch)
     if key in _spoken_cache:
         return _spoken_cache[key]
-    audio = bytearray()
-    async for chunk in edge_tts.Communicate(key[0], config.VOICE, rate=rate, volume=volume, pitch=pitch).stream():
-        if chunk["type"] == "audio":
-            audio.extend(chunk["data"])
-    audio = bytes(audio)
+    if local:
+        audio = await asyncio.to_thread(local_tts, text, int(rate.rstrip("%")))
+    else:
+        try:
+            import edge_tts
+            audio = bytearray()
+            async for chunk in edge_tts.Communicate(key[0], config.VOICE, rate=rate, volume=volume, pitch=pitch).stream():
+                if chunk["type"] == "audio":
+                    audio.extend(chunk["data"])
+            audio = bytes(audio)
+            if not audio:
+                raise RuntimeError("no audio")
+        except Exception:  # Microsoft's voice service unreachable: speak with the local voice instead
+            audio = await asyncio.to_thread(local_tts, text, int(rate.rstrip("%")))
     if len(key[0]) <= 40 and audio:
         if len(_spoken_cache) > 200:
             _spoken_cache.pop(next(iter(_spoken_cache)))
         _spoken_cache[key] = audio
     return audio
+
+
+# ---------- the all-local voice: nothing leaves the PC ----------
+# "All local voice on" (or JARVIS_LOCAL_VOICE=on): Jarvis's voice is made on this PC and the HUD listens with
+# Whisper on this PC, so no audio goes to Microsoft's online services and it works with no internet at all.
+# The voice is Kokoro (a natural British voice; optional: 'pip install kokoro-onnx' and the model files in
+# %LOCALAPPDATA%\JarvisVoice) when this PC is fast enough for it, otherwise the voice built into Windows.
+# Even with the online voice, if Microsoft's service can't be reached Jarvis falls back to the local one.
+LOCAL_FILE = config.DATA_DIR / "local-voice-on"
+KOKORO_DIR = os.path.join(os.environ.get("LOCALAPPDATA", ""), "JarvisVoice")
+KOKORO_FILES = ("kokoro-v1.0.int8.onnx", "voices-v1.0.bin")
+_local = {"kokoro": None, "checked": False, "fast": False}
+_local_lock = threading.Lock()
+
+
+def local_voice_on():
+    return config.LOCAL_VOICE or LOCAL_FILE.exists()
+
+
+def set_local_voice(on):
+    if on:
+        LOCAL_FILE.touch()
+    else:
+        LOCAL_FILE.unlink(missing_ok=True)
+
+
+def _kokoro():
+    """Kokoro, if installed and quick enough on this PC (checked once, in the background: it must speak faster than
+    real time). Until the check is done, and on a slow PC, the Windows voice is used instead."""
+    if not _local["checked"]:
+        _local["checked"] = True
+        engine = os.getenv("JARVIS_LOCAL_VOICE_ENGINE", "auto").lower()  # auto, kokoro or windows
+        if engine == "kokoro" or (engine == "auto" and (os.cpu_count() or 0) >= 8):  # a laptop CPU can't keep up
+            threading.Thread(target=_check_kokoro, daemon=True, name="kokoro-check").start()
+        else:
+            _local["status"] = "skipped"
+    return _local["kokoro"] if _local["fast"] else None
+
+
+def _check_kokoro():
+    try:
+        from kokoro_onnx import Kokoro
+        model, voices = (os.path.join(KOKORO_DIR, f) for f in KOKORO_FILES)
+        if not (os.path.exists(model) and os.path.exists(voices)):
+            _local["status"] = "missing"
+            return
+        import time
+        k = Kokoro(model, voices)
+        t = time.time()
+        samples, rate = k.create("Good evening, sir.", voice=config.LOCAL_VOICE_NAME, speed=1.0, lang="en-gb")
+        fast = (time.time() - t) < 0.8 * len(samples) / rate
+        _local["status"] = "fast" if fast else "slow"
+        if fast:  # (a slow PC doesn't keep the model in memory)
+            _local["kokoro"], _local["fast"] = k, True
+    except Exception:
+        _local["status"] = "missing"
+
+
+def kokoro_status():
+    """For the setup doctor: 'fast', 'slow' (this PC can't keep up), 'missing', or 'checking'."""
+    _kokoro()
+    return _local.get("status", "checking")
+
+
+def _wav(samples, rate):
+    import io
+    import wave
+    import numpy as np
+    pcm = (np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes()
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(pcm)
+    return out.getvalue()
+
+
+def _sapi(text, rate_pct):
+    """The voice built into Windows (no internet needed), as WAV bytes. Prefers a British voice if one is installed."""
+    import comtypes
+    import comtypes.client
+    comtypes.CoInitialize()
+    try:
+        voice = comtypes.client.CreateObject("SAPI.SpVoice")
+        names = [v.GetDescription() for v in voice.GetVoices()]
+        british = next((i for i, n in enumerate(names) if any(w in n.lower() for w in
+                        ("united kingdom", "george", "hazel", "ryan", "susan"))), None)
+        if british is not None:
+            voice.Voice = voice.GetVoices().Item(british)
+        voice.Rate = max(-10, min(10, round(rate_pct / 10)))
+        stream = comtypes.client.CreateObject("SAPI.SpFileStream")
+        fd, path = tempfile.mkstemp(suffix=".wav")
+        os.close(fd)
+        try:
+            stream.Open(path, 3)  # 3 = create for writing
+            voice.AudioOutputStream = stream
+            voice.Speak(text)
+            stream.Close()
+            with open(path, "rb") as f:
+                return f.read()
+        finally:
+            os.remove(path)
+    finally:
+        comtypes.CoUninitialize()
+
+
+def local_tts(text, rate_pct=0):
+    """Text -> WAV bytes, made entirely on this PC."""
+    text = speakable(text)
+    if not text:
+        return b""
+    with _local_lock:  # one at a time: neither engine likes being used from two threads at once
+        k = _kokoro()
+        if k:
+            samples, rate = k.create(text, voice=config.LOCAL_VOICE_NAME, speed=1 + rate_pct / 100, lang="en-gb")
+            return _wav(samples, rate)
+        return _sapi(text, rate_pct)
 
 
 _whisper = {}
@@ -188,11 +317,12 @@ class Mouth:
     def _say_edge(self, text):
         if not self.pygame:
             raise RuntimeError("pygame unavailable")
-        fd, path = tempfile.mkstemp(suffix=".mp3")
+        audio = asyncio.run(synthesize(text))
+        fd, path = tempfile.mkstemp(suffix=".wav" if audio[:4] == b"RIFF" else ".mp3")
         os.close(fd)
         try:
             with open(path, "wb") as f:
-                f.write(asyncio.run(synthesize(text)))
+                f.write(audio)
             music = self.pygame.mixer.music
             music.load(path)
             music.play()

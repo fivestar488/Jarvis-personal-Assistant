@@ -11,6 +11,7 @@ import time
 import winsound
 
 from . import config
+from . import log
 
 RATE = 16000
 MAX_SECONDS = 120
@@ -98,8 +99,8 @@ def _paste(text):
     if old is not None:
         try:
             pyperclip.copy(old)
-        except Exception:
-            pass
+        except Exception as _e:
+            log.quiet(_e)
 
 
 def _finish(state):

@@ -1,0 +1,120 @@
+"""Which devices may control Jarvis, and the access key.
+
+- This PC itself, and anything reaching Jarvis over Tailscale (an encrypted tunnel), is trusted with the key.
+- A phone on plain Wi-Fi talks to Jarvis without encryption, so someone else on the same network could in theory
+  read the key. So the first time a new device connects over Wi-Fi, the PC (and Telegram, if set up) asks
+  "allow this device?". Only approved devices get in, even with the key. ("JARVIS_WIFI_PAIRING=off" turns this off.)
+- "New phone key" (or the NEW KEY button in the phone panel) makes a fresh key, forgets every approved device and
+  disconnects everything except this PC. Use it if you think the key leaked.
+"""
+import ipaddress
+import json
+import os
+import secrets
+import threading
+import time
+
+from . import config
+
+KEY_FILE = config.DATA_DIR / "access_key.txt"
+DEVICES_FILE = config.DATA_DIR / "devices.json"
+TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
+_lock = threading.Lock()
+
+
+def pairing_on():
+    return os.getenv("JARVIS_WIFI_PAIRING", "on").strip().lower() not in ("off", "0", "false", "no")
+
+
+def access_key():
+    if not KEY_FILE.exists():
+        KEY_FILE.write_text(secrets.token_urlsafe(24))
+    return KEY_FILE.read_text().strip()
+
+
+def key_ok(key):
+    """Timing-safe comparison, so the key can't be guessed one character at a time."""
+    return secrets.compare_digest(str(key or "").encode(), access_key().encode())
+
+
+def new_key():
+    KEY_FILE.write_text(secrets.token_urlsafe(24))
+    with _lock:
+        _save({})
+    return access_key()
+
+
+def kind(host):
+    """'local' (this PC), 'tailscale' (encrypted tunnel), or 'wifi' (plain network: needs pairing)."""
+    try:
+        ip = ipaddress.ip_address((host or "").split("%")[0])
+    except ValueError:
+        return "wifi"
+    if ip.is_loopback:
+        return "local"
+    if ip.version == 4 and ip in TAILSCALE:
+        return "tailscale"
+    if ip.version == 6 and ip.ipv4_mapped and ip.ipv4_mapped in TAILSCALE:
+        return "tailscale"
+    return "wifi"
+
+
+FORWARDED = ("x-forwarded-for", "tailscale-user-login", "tailscale-user-name", "forwarded")
+
+
+def connection_kind(host, headers):
+    """Like kind(), but a request that Tailscale's secure address passed on (it arrives from 127.0.0.1 with
+    forwarding headers) counts as 'tailscale', not as this PC."""
+    k = kind(host)
+    if k == "local" and any(h in {name.lower() for name in headers.keys()} for h in FORWARDED):
+        return "tailscale"
+    return k
+
+
+def _load():
+    try:
+        return json.loads(DEVICES_FILE.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def _save(d):
+    DEVICES_FILE.write_text(json.dumps(d, indent=1), encoding="utf-8")
+
+
+def trusted(host, device=""):
+    """May this connection go ahead without asking? Devices on Wi-Fi need an approved device id."""
+    k = kind(host)
+    if k != "wifi" or not pairing_on():
+        return True
+    with _lock:
+        d = _load()
+        if device and device in d:
+            d[device]["ip"], d[device]["seen"] = host, int(time.time())
+            _save(d)
+            return True
+    return False
+
+
+def ip_paired(host):
+    """For plain web requests from Wi-Fi: allowed if an approved device was last seen at this address."""
+    if kind(host) != "wifi" or not pairing_on():
+        return True
+    return any(v.get("ip") == host for v in _load().values())
+
+
+def approve(device, host, label=""):
+    with _lock:
+        d = _load()
+        d[device] = {"ip": host, "label": label[:60], "approved": int(time.time()), "seen": int(time.time())}
+        _save(d)
+
+
+def forget_all():
+    with _lock:
+        _save({})
+
+
+def listing():
+    return [{"label": v.get("label") or "device", "ip": v.get("ip"), "approved": v.get("approved")}
+            for v in _load().values()]

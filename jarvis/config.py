@@ -7,8 +7,8 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
-DATA_DIR = ROOT / "data"
-DATA_DIR.mkdir(exist_ok=True)
+DATA_DIR = Path(os.getenv("JARVIS_DATA_DIR") or ROOT / "data")  # (the tests point this at a temporary folder)
+DATA_DIR.mkdir(parents=True, exist_ok=True)
 MEMORY_FILE = DATA_DIR / "memory.json"
 NOTES_FILE = DATA_DIR / "notes.md"
 LOG_FILE = DATA_DIR / "history.log"
@@ -71,6 +71,9 @@ def activation_song_file():
 # In the HUD, a spoken power-up phrase only counts once you clap (so the TV can't wake him). Typed ones don't need it.
 CLAP_TO_WAKE = os.getenv("JARVIS_CLAP_TO_WAKE", "on").lower() not in ("off", "false", "0", "no")
 VOICE = os.getenv("JARVIS_VOICE", "en-GB-RyanNeural")
+# The all-local voice (nothing sent online; see voice.py). Also switched by voice: "all local voice on".
+LOCAL_VOICE = (os.getenv("JARVIS_LOCAL_VOICE") or "off").strip().lower() in ("on", "1", "true", "yes")
+LOCAL_VOICE_NAME = os.getenv("JARVIS_LOCAL_VOICE_NAME", "bm_fable")  # Kokoro: bm_fable, bm_george, bm_lewis, bm_daniel
 VOICE_RATE = os.getenv("JARVIS_VOICE_RATE", "+5%")     # speed, e.g. -5% or +10%
 VOICE_PITCH = os.getenv("JARVIS_VOICE_PITCH", "+0Hz")  # e.g. -3Hz for deeper
 WHISPER_MODEL = os.getenv("JARVIS_WHISPER_MODEL", "base.en")

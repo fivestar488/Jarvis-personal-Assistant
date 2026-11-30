@@ -64,5 +64,6 @@ powershell -NoProfile -Command ^
 echo.
 echo Setup done. Checking everything works...
 "%VENV%\Scripts\python.exe" -m jarvis.doctor
-echo Double-click jarvis.bat to start Jarvis. (Settings are in the .env file; run jarvis-doctor.bat any time to re-check.)
+echo Double-click jarvis.bat to start Jarvis. In the HUD, press SETUP (top right) to connect Gmail, Spotify, Telegram
+echo and your phone step by step. (Settings are in the .env file; run jarvis-doctor.bat any time to re-check.)
 pause

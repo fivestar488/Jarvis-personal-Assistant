@@ -13,6 +13,7 @@ import time
 
 from . import config, tools
 from .tools import tool
+from . import log
 
 CALL_APPS = {"zoom", "teams", "ms-teams", "webex", "webexmta", "skype", "slack"}
 CALL_TITLES = ("meet - ", "google meet", "zoom meeting", "| microsoft teams", "huddle")
@@ -161,6 +162,6 @@ def start():
                         water_at = active + 90 * 60
                         notify.alert("Water", "Ninety minutes at the screen, sir. A glass of water wouldn't go amiss.",
                                      level="note", phone=False)
-            except Exception:
-                pass
+            except Exception as _e:
+                log.quiet(_e)
     threading.Thread(target=loop, daemon=True, name="focus").start()

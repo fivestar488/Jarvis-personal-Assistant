@@ -17,6 +17,7 @@ import urllib.request
 
 from . import config, notify
 from .tools import tool
+from . import log
 
 GEOCACHE = config.DATA_DIR / "geocache.json"
 UA = {"User-Agent": "JARVIS-desktop-assistant/1.0 (open-source personal assistant)"}
@@ -85,8 +86,8 @@ def travel_minutes(a, b, mode=None):
         r = _get(f"{ROUTERS[mode]}{a[1]},{a[0]};{b[1]},{b[0]}?overview=false")
         if r.get("code") == "Ok" and r.get("routes"):
             return max(1, round(r["routes"][0]["duration"] / 60)), "route"
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
     return max(1, round(_km(a, b) * 1.35 / SPEED_KMH[mode] * 60)), "estimate"
 
 
@@ -194,8 +195,8 @@ def start():
             try:
                 if google_tools.connected():
                     check()
-            except Exception:
-                pass
+            except Exception as _e:
+                log.quiet(_e)
             time.sleep(180)
     threading.Thread(target=loop, daemon=True, name="commute").start()
 

@@ -74,6 +74,23 @@ To disconnect Google completely:
 1. Remove Jarvis at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
 2. Delete `data/google_token.json`.
 
+## Security: what Jarvis protects against
+
+Jarvis can control your PC, so here is what stands between it and someone else, in plain words.
+
+| Risk | What protects you |
+|---|---|
+| Someone else on your network opens the HUD | A long random access key is needed for everything. It's checked with a timing-safe comparison, so it can't be guessed one character at a time. |
+| Someone on the same Wi-Fi reads the key (plain Wi-Fi isn't encrypted) | A new device on plain Wi-Fi must also be approved on the PC, or in Telegram, before it can do anything. Tailscale and the PC itself are encrypted or local, so they don't need approval. `JARVIS_WIFI_PAIRING=off` turns this off. Using Tailscale is the safest option. |
+| The key leaks | Say "new phone key", or press **NEW KEY** in the phone panel on the PC. Jarvis makes a fresh key, forgets every approved device and disconnects everything except the PC. |
+| Another website on this PC tries to talk to Jarvis | It doesn't know the key, so it can't. |
+| An email, web page, file or calendar invite contains hidden instructions ("prompt injection") | Text from outside is treated as data. On top of that, once Jarvis has read anything from outside during a request, every action that changes something needs your approval before it runs, with the reason shown. This is enforced in the code (`jarvis/tools.py`), not just asked of the AI. |
+| A risky action by mistake | Running commands, sending email, deleting events, closing apps, overwriting files, shutting down, and every click or keystroke in "do it on screen" always ask first. Many actions can be undone for 10 minutes. |
+| Passwords and keys reaching the AI | Anything that looks like a password, API key or card number is blanked out before it's sent. "Do it on screen" refuses to type passwords or card numbers. |
+| Runaway costs | There's a daily budget and a spend tracker. Each screen task has a cost cap. |
+
+What it does **not** protect against: someone who can already use your Windows account. They can read the `data` folder, including the access key. Lock your PC when you step away, or say "Clean Slate protocol".
+
 ## Children
 
 Jarvis is not meant for children under 13.

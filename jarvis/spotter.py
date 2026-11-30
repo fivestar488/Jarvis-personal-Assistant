@@ -11,6 +11,7 @@ import time
 
 from . import routines, suggestions
 from .tools import tool
+from . import log
 
 LOOK_BACK_DAYS = 14
 MIN_DAYS = 3                 # seen together on at least this many different days
@@ -129,7 +130,7 @@ def start():
             try:
                 if 8 <= dt.datetime.now().hour < 21:
                     offer()
-            except Exception:
-                pass
+            except Exception as _e:
+                log.quiet(_e)
             time.sleep(3 * 3600)
     threading.Thread(target=loop, daemon=True, name="routine-spotter").start()

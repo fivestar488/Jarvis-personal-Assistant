@@ -9,6 +9,7 @@ import time
 
 from . import config
 from .tools import S, tool
+from . import log
 
 REDIRECT_URI = "http://127.0.0.1:8888/callback"
 SCOPES = ("user-read-playback-state user-modify-playback-state user-read-currently-playing "
@@ -102,8 +103,8 @@ def spotify_now_playing():
                 state = "playing" if p.get("is_playing") else "paused"
                 return f"{item['name']} by {artists} ({state}, {pos // 60}:{pos % 60:02d} of {dur // 60}:{dur % 60:02d})."
             return "Nothing is playing on Spotify."
-        except Exception:
-            pass  # fall back to the window title
+        except Exception as _e:  # fall back to the window title
+            log.quiet(_e)
     title = _window_title()
     if title is None:
         return "Spotify isn't open."

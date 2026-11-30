@@ -16,6 +16,7 @@ import urllib.request
 import anthropic
 
 from . import config, personality, tools
+from . import log
 
 # Which tools to offer, by words in the request. Kept small on purpose: a tiny model picks better from few tools.
 # Most specific first: only the first MAX_TOOLS matches are offered.
@@ -216,8 +217,8 @@ def keep_loaded():
         req = urllib.request.Request(config.OLLAMA_URL.rstrip("/") + "/api/generate", body,
                                      {"Content-Type": "application/json"})
         urllib.request.urlopen(req, timeout=120).read()
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
 
 
 def using_local():

@@ -11,6 +11,7 @@ import re
 
 from . import config, privacy
 from .tools import S, tool
+from . import log
 
 
 def _journal_rows(day):
@@ -106,8 +107,8 @@ def _send(text, where):
     try:
         tools.pyperclip_set(text)
         sent.append("copied to the clipboard")
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
     if where in ("phone", "both"):
         notify.push("Standup", text[:900])
         sent.append("sent to your phone")

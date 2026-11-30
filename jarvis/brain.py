@@ -8,6 +8,7 @@ import time
 import anthropic
 
 from . import config, local_brain, personality, quick, spend, tools
+from . import log
 
 
 def model_options(model):
@@ -130,8 +131,8 @@ def callbacks():
         t = meals.totals(dt.date.today())
         if t["meals"] >= 3:
             bits.append(f"{t['meals']} meals logged today, about {t['calories']} calories")
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
     return "; ".join(bits)
 
 
@@ -270,6 +271,7 @@ class Brain:
     def respond(self, text, on_text=None):
         """Like ask(), but turns API problems into something Jarvis can say. Simple requests (the time, sums,
         timers, routines...) are answered for free without calling Claude. on_text: see ask()."""
+        tools.new_turn()
         try:
             quick_reply = quick.answer(text)
         except Exception:
@@ -322,6 +324,7 @@ class Brain:
         """Send one user request; returns Jarvis's final spoken/printed reply.
         on_text(piece): if given, the reply is streamed and each piece of text is passed on as it's written (so the
         HUD can start speaking the first sentence early); on_text(None) marks the end of each step."""
+        tools.new_turn()  # the prompt-injection guard starts fresh for each request
         notable = callbacks()  # today's notable moments, for an occasional callback ("third coffee today, sir")
         self.messages.append({"role": "user", "content": text if not notable else
                               f"{text}\n\n(Background for an occasional callback, only if it fits naturally: {notable}.)"})
@@ -359,6 +362,8 @@ class Brain:
             if response.stop_reason != "tool_use":
                 return "".join(b.text for b in response.content if b.type == "text").strip()
 
+            if any(b.type == "server_tool_use" for b in response.content):  # web search / fetch: outside text
+                tools.mark_read(tools.READS_OUTSIDE["web"])
             results = []
             for block in response.content:
                 if block.type != "tool_use":

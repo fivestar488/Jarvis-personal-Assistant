@@ -1,14 +1,14 @@
 """The HUD: Jarvis's Iron Man-style interface, for this PC and your phone.
 
 Access needs the secret key in data/access_key.txt (built into the link and the phone QR code), so nobody else
-on your network, and no other website on this PC, can control Jarvis.
+on your network, and no other website on this PC, can control Jarvis. A device on plain Wi-Fi also has to be approved
+once on the PC (see devices.py), because plain Wi-Fi isn't encrypted.
 """
 import asyncio
 import base64
 import concurrent.futures
 import datetime as dt
 import re
-import secrets
 import threading
 import time
 import uuid
@@ -16,18 +16,18 @@ from contextlib import asynccontextmanager
 
 import psutil
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import (briefing, captions, cliphistory, commute, config, deskcards, email_watch, feeds, filesearch, focus,
+from . import (briefing, mcp_client, captions, cliphistory, commute, config, deskcards, devices, email_watch, feeds, filesearch, focus,
                google_tools, hologram, journal, media, meetings, memory_tidy, minutes, network, notify, packages,
                perimeter, screen_agent, security, spend, spotter, standing, standup, subscriptions, suggestions,
                telegram_bot, tools, triggers, undo, vitals, wakeword, watchers, wrap)
 from .brain import Brain
-from .voice import SentenceSplitter, synthesize, transcribe_pcm, warm_whisper
+from .voice import SentenceSplitter, local_voice_on, set_local_voice, synthesize, transcribe_pcm, warm_whisper
+from . import log
 
 WEB_DIR = config.ROOT / "web"
-KEY_FILE = config.DATA_DIR / "access_key.txt"
 RESET_PHRASES = {"reset", "new conversation", "start over", "new session"}
 
 
@@ -49,7 +49,7 @@ async def lifespan(_app):
     if captions.strip_on():
         captions.start_strip()
     for job in (vitals, perimeter, filesearch, journal, wrap, cliphistory, focus, standing, wakeword, packages,
-                subscriptions, commute, media, spotter):
+                subscriptions, commute, media, spotter, mcp_client):
         try:
             job.start()
         except Exception as e:
@@ -65,6 +65,7 @@ app = FastAPI(lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 
 clients: dict[str, WebSocket] = {}
+client_kinds: dict[str, str] = {}  # "local" (this PC), "tailscale" or "wifi"
 pending_confirms: dict[str, concurrent.futures.Future] = {}
 held_announcements: list[str] = []  # reminders that fired while no screen was connected
 listen_on_connect = False  # hotkey pressed before the HUD window was open
@@ -76,14 +77,54 @@ busy = asyncio.Lock()
 
 
 def access_key():
-    if not KEY_FILE.exists():
-        KEY_FILE.write_text(secrets.token_urlsafe(16))
-    return KEY_FILE.read_text().strip()
+    return devices.access_key()
 
 
 def check_key(key):
-    if key != access_key():
+    if not devices.key_ok(key):
         raise HTTPException(403)
+
+
+@app.middleware("http")
+async def wifi_pairing(request: Request, call_next):
+    """Over plain Wi-Fi, the API only answers devices that were approved on the PC."""
+    if request.url.path.startswith("/api/") and not devices.ip_paired(request.client.host if request.client else ""):
+        return JSONResponse({"error": "This device needs approving on the PC first."}, status_code=403)
+    return await call_next(request)
+
+
+_latency_hooks = {}  # origin -> reports the time to Jarvis's first word, once
+
+
+@tools.tool("Turn the all-local voice on or off: Jarvis's voice is made on this PC and the HUD listens with Whisper "
+            "on this PC, so no audio goes online (works with no internet). For 'all local voice on', 'local voice "
+            "off', 'keep my voice private'.", {"on": {"type": "boolean"}}, ["on"])
+def all_local_voice(on):
+    set_local_voice(on)
+    tools.ui and tools.ui.hud({"type": "local_voice", "on": bool(on)})
+    if on:
+        threading.Thread(target=warm_whisper, daemon=True).start()
+        return ("All-local voice on, sir. I'm speaking and listening entirely on this PC now: nothing goes to "
+                "Microsoft. The voice is a little plainer than the online one.")
+    return "Back to the online voice, sir. If the internet drops, I'll switch to the local one by myself."
+
+
+def rotate_key():
+    """A fresh access key: every approved device is forgotten and every screen except this PC's is disconnected."""
+    devices.new_key()
+    for cid, ws in list(clients.items()):
+        if client_kinds.get(cid) != "local":
+            from_thread(ws.close(code=4003))
+    global phone_link
+    phone_link = None  # watch_network() picks up the new link (with the new key) and shows the new QR code
+    return ("New phone key made, sir. Every other device is disconnected and forgotten: scan the new QR code "
+            "(the PHONE button) to connect again.")
+
+
+@tools.tool("Make a new phone access key: every other device (phones, tablets) is disconnected and forgotten and has "
+            "to scan the new QR code. For 'new phone key', 'rotate my key', 'I think my key leaked'.")
+def new_phone_key():
+    return rotate_key()
 
 
 # ---------------------------------------------------------------- phone link
@@ -129,8 +170,8 @@ async def broadcast(event):
     for ws in list(clients.values()):
         try:
             await ws.send_json(event)
-        except Exception:
-            pass
+        except Exception as _e:
+            log.quiet(_e)
 
 
 def from_thread(coro):
@@ -249,8 +290,8 @@ async def send_greeting(ws):
         audio = await voice_for(text)
     try:
         await ws.send_json({"type": "greeting", "text": text, "audio": audio})
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
 
 
 def summon():
@@ -263,6 +304,14 @@ def summon():
 
 
 async def handle_message(text, origin):
+    started = time.perf_counter()
+    first_word = {"sent": False}
+
+    async def mark_first_word():
+        if not first_word["sent"]:
+            first_word["sent"] = True
+            await broadcast({"type": "latency", "ms": round((time.perf_counter() - started) * 1000), "origin": origin})
+    _latency_hooks[origin] = mark_first_word
     async with busy:
         await broadcast({"type": "user", "text": text, "origin": origin})
         if text.lower().strip(" .!") in RESET_PHRASES:
@@ -282,6 +331,9 @@ async def handle_message(text, origin):
                     await broadcast({"type": "reply", "text": reply, "audio": None, "streamed": True, "origin": origin})
                     return reply
         await broadcast({"type": "reply", "text": reply, "audio": await voice_for(reply), "origin": origin})
+        hook = _latency_hooks.pop(origin, None)
+        if hook:
+            await hook()
         return reply
 
 
@@ -297,6 +349,9 @@ async def respond_streaming(text, origin):
             if audio:
                 spoken.append(sentence)
                 await broadcast({"type": "speech", "text": sentence, "audio": audio, "origin": origin})
+                hook = _latency_hooks.pop(origin, None)
+                if hook:
+                    await hook()
 
     speaker = asyncio.create_task(speak())
     splitter = SentenceSplitter(lambda s: loop.call_soon_threadsafe(sentences.put_nowait, s))
@@ -355,6 +410,30 @@ async def manifest():
 async def service_worker():
     # Served from the root so it covers the whole app (needed for "Install app" on phones).
     return FileResponse(WEB_DIR / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+def this_pc(request):
+    return devices.connection_kind(request.client.host if request.client else "", request.headers) == "local"
+
+
+@app.get("/api/setup")
+async def setup_status(request: Request, key: str = ""):
+    check_key(key)
+    if not this_pc(request):
+        raise HTTPException(403, "Setup is only available on the PC itself.")
+    from . import setup_wizard
+    return {"rows": await asyncio.to_thread(setup_wizard.status)}
+
+
+@app.post("/api/setup")
+async def setup_action(request: Request, key: str = ""):
+    check_key(key)
+    if not this_pc(request):
+        raise HTTPException(403, "Setup is only available on the PC itself.")
+    from . import setup_wizard
+    body = await request.json()
+    message = await asyncio.to_thread(setup_wizard.act, str(body.get("action", "")), str(body.get("value", ""))[:20000])
+    return {"message": message}
 
 
 @app.get("/api/weather")
@@ -539,14 +618,31 @@ async def stats(key: str):
 @app.websocket("/ws")
 async def websocket(ws: WebSocket, key: str = ""):
     await ws.accept()
-    if key != access_key():
+    if not devices.key_ok(key):
         await ws.close(code=4003)
         return
+    host = ws.client.host if ws.client else ""
+    device = str(ws.query_params.get("dev", ""))[:64]
+    if not devices.trusted(host, device):  # a new device on plain Wi-Fi: ask on the PC first
+        if not device:
+            await ws.close(code=4003)
+            return
+        await ws.send_json({"type": "pairing", "text": "Approve this device on the PC (or in Telegram) to continue."})
+        label = str(ws.query_params.get("label", ""))[:60] or "a device"
+        allowed = await asyncio.to_thread(tools.ui.confirm, f"Allow {label} at {host} to control Jarvis over Wi-Fi? "
+                                          "Only say yes if it's your own phone or tablet.") if clients or telegram_bot.enabled() else False
+        if not allowed:
+            await ws.send_json({"type": "pairing", "text": "Not approved. Ask on the PC, or use Tailscale.", "denied": True})
+            await ws.close(code=4003)
+            return
+        devices.approve(device, host, label)
     client_id = uuid.uuid4().hex
     clients[client_id] = ws
+    client_kinds[client_id] = devices.connection_kind(host, ws.headers)
     await ws.send_json({"type": "hello", "id": client_id, "user": config.USER_NAME, "wake_words": config.WAKE_WORDS,
                         "hotkey": config.HOTKEY, "activation": config.ACTIVATION_PHRASES, "clap_to_wake": config.CLAP_TO_WAKE,
-                        "activation_song": bool(config.activation_song_file())})
+                        "activation_song": bool(config.activation_song_file()),
+                        "local_voice": local_voice_on()})
     if minutes.active():  # a meeting is being minuted: this screen joins in
         await ws.send_json({"type": "meeting", "on": True})
     asyncio.create_task(send_greeting(ws))
@@ -579,8 +675,8 @@ async def websocket(ws: WebSocket, key: str = ""):
                     if cid != client_id:
                         try:
                             await other.send_json({"type": "holo", "action": "open", "thrown": True, **spec})
-                        except Exception:
-                            pass
+                        except Exception as _e:
+                            log.quiet(_e)
                 threading.Thread(target=notify.push, args=("Hologram", f"{spec.get('subject', 'A hologram')} is on your phone, sir."),
                                  daemon=True).start()
             elif event.get("type") == "meeting_text":  # meeting mode: a line the HUD heard
@@ -591,6 +687,9 @@ async def websocket(ws: WebSocket, key: str = ""):
             elif event.get("type") == "holo_state":  # what the HUD's hologram is showing (for "expand the turbine")
                 hologram.state.update(open=bool(event.get("open")), kind=str(event.get("kind", "")),
                                       subject=str(event.get("subject", "")))
+            elif event.get("type") == "rotate_key" and client_kinds.get(client_id) == "local":  # NEW KEY button
+                result = await asyncio.to_thread(rotate_key)
+                await ws.send_json({"type": "status", "text": result})
             elif event.get("type") == "media":  # the now-playing strip's buttons, or a hand shortcut
                 action = str(event.get("action", ""))
                 if action in ("playpause", "next", "previous", "mute", "volume_up", "volume_down"):
@@ -610,5 +709,6 @@ async def websocket(ws: WebSocket, key: str = ""):
         pass
     finally:
         clients.pop(client_id, None)
+        client_kinds.pop(client_id, None)
 
 

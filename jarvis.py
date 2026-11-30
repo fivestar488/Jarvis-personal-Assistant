@@ -236,7 +236,7 @@ def hud_mode(port, open_browser):
     def show_phone_link(link, first):
         """Prints the phone QR code at startup, and a fresh one whenever the PC changes network."""
         if not first:
-            console.print(f"\n[bold yellow]Network changed[/] — new phone link below (the PHONE button in the HUD has it too).")
+            console.print("\n[bold yellow]Network changed[/] — new phone link below (the PHONE button in the HUD has it too).")
         if not link:
             console.print("[dim]No network right now, so the phone link is unavailable.[/]")
             return

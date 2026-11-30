@@ -4,6 +4,7 @@ import threading
 import time
 
 from . import config, google_tools, privacy
+from . import log
 
 STATE_FILE = config.DATA_DIR / "email_watch.json"
 QUERY = "is:unread in:inbox category:primary newer_than:2d"  # Primary tab only: skips Promotions/Social/Updates
@@ -97,8 +98,8 @@ def start():
         while True:
             try:
                 check()
-            except Exception:
-                pass  # no internet, Google sign-in expired, etc. Try again next round.
+            except Exception as _e:  # no internet, Google sign-in expired, etc. Try again next round.
+                log.quiet(_e)
             time.sleep(config.EMAIL_WATCH_MINUTES * 60)
 
     _thread = threading.Thread(target=loop, daemon=True)

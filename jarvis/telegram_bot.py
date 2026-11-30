@@ -12,6 +12,7 @@ import time
 import requests
 
 from . import config
+from . import log
 
 API = "https://api.telegram.org/bot{token}/{method}"
 OWNER_FILE = config.DATA_DIR / "telegram_owner.json"
@@ -71,8 +72,8 @@ def alert(title, message, image_path=None, ack=None):
                   reply_markup={"inline_keyboard": [[{"text": "✅ Got it", "callback_data": f"ak:{ack}"}]]})
         else:
             send(f"🔔 {title}\n{message}", chat_id)
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
 
 
 def ask_confirm(confirm_id, question):
@@ -85,8 +86,8 @@ def ask_confirm(confirm_id, question):
                   reply_markup={"inline_keyboard": [[{"text": "✅ Allow", "callback_data": f"ok:{confirm_id}"},
                                                      {"text": "❌ Deny", "callback_data": f"no:{confirm_id}"}]]})
         _confirm_messages[confirm_id] = r["result"]["message_id"]
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
 
 
 def confirm_done(confirm_id):
@@ -95,8 +96,8 @@ def confirm_done(confirm_id):
     if message_id and owner():
         try:
             _call("editMessageReplyMarkup", chat_id=owner(), message_id=message_id, reply_markup={"inline_keyboard": []})
-        except Exception:
-            pass
+        except Exception as _e:
+            log.quiet(_e)
 
 
 def offer_suggestion(s):
@@ -109,8 +110,8 @@ def offer_suggestion(s):
                   reply_markup={"inline_keyboard": [[{"text": "✅ Approve", "callback_data": f"sa:{s['id']}"},
                                                      {"text": "✖ Dismiss", "callback_data": f"sd:{s['id']}"}]]})
         _suggestion_messages[s["id"]] = r["result"]["message_id"]
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
 
 
 def suggestion_done(s):
@@ -120,8 +121,8 @@ def suggestion_done(s):
         try:
             _call("editMessageText", chat_id=owner(), message_id=message_id,
                   text=f"💡 {s['text']}\n— {s['status']}", reply_markup={"inline_keyboard": []})
-        except Exception:
-            pass
+        except Exception as _e:
+            log.quiet(_e)
 
 
 HELP = ("I'm J.A.R.V.I.S. Send me anything you'd say to me on the PC, for example \"what's on my calendar today?\", "
@@ -196,8 +197,8 @@ def _poll():
                 offset = update["update_id"] + 1
                 try:
                     _handle(update)
-                except Exception:
-                    pass
+                except Exception as _e:
+                    log.quiet(_e)
         except Exception:
             time.sleep(10)  # no internet: try again
 

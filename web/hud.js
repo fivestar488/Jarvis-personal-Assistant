@@ -460,9 +460,21 @@ function setLink(online) {
   el.querySelector("b").textContent = online ? "ONLINE" : "OFFLINE";
 }
 
+// Each device has its own id, so a phone on plain Wi-Fi only has to be approved on the PC once
+function deviceId() {
+  let id = store.get("jarvis-device");
+  if (!id) { id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join(""); store.set("jarvis-device", id); }
+  return id;
+}
+function deviceLabel() {
+  const ua = navigator.userAgent;
+  const what = /iPhone/.test(ua) ? "an iPhone" : /iPad/.test(ua) ? "an iPad" : /Android/.test(ua) ? "an Android phone" : /Windows/.test(ua) ? "a Windows PC" : /Mac/.test(ua) ? "a Mac" : "a device";
+  return what;
+}
+
 function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  ws = new WebSocket(`${proto}://${location.host}/ws?key=${encodeURIComponent(KEY)}`);
+  ws = new WebSocket(`${proto}://${location.host}/ws?key=${encodeURIComponent(KEY)}&dev=${deviceId()}&label=${encodeURIComponent(deviceLabel())}`);
   ws.onopen = () => { retry = 0; setLink(true); };
   ws.onclose = (e) => {
     setLink(false);
@@ -614,6 +626,7 @@ function handle(ev) {
       activation = (ev.activation || []).map(bareWords);
       hasActivationSong = !!ev.activation_song;
       clapToWake = ev.clap_to_wake !== false;
+      if (ev.local_voice) useLocalEars();
       if (ev.hotkey && canListen) micBtn.title = `Push to talk (or press ${ev.hotkey.toUpperCase()} in any app)`;
       addActivity("Secure uplink established.", true);
       break;
@@ -660,6 +673,20 @@ function handle(ev) {
       else if (!currentSrc) afterSpeaking();
       break;
     }
+    case "local_voice":  // "all local voice on/off": listen with Whisper on the PC instead of the browser's service
+      if (ev.on) useLocalEars();
+      else if (SR) { engine = "browser"; store.set("jarvis-stt", "browser"); }
+      break;
+    case "latency": {  // how long from the request to Jarvis's first word
+      if (ev.origin !== myId) break;
+      const el = document.getElementById("latency");
+      if (el) { el.textContent = `${(ev.ms / 1000).toFixed(1)} s`; el.title = `Time from your request to Jarvis's first word: ${(ev.ms / 1000).toFixed(2)} s`; }
+      break;
+    }
+    case "pairing":  // a new device on plain Wi-Fi, waiting for approval on the PC
+      addActivity(ev.text, true);
+      showSubtitle(ev.text, true);
+      break;
     case "network":  // the PC changed network: the phone needs a new QR code
       if (!$("#phone").hidden) showPhone(ev, true);
       else if (ev.online) phoneBtn.classList.add("ping");
@@ -788,6 +815,12 @@ const canListen = window.isSecureContext && (!!SR || canRecord);
 let rec = null, followUpUntil = 0;
 
 let speechReady = false;
+// The all-local voice: listen with Whisper on the PC (nothing goes to an online speech service)
+function useLocalEars() {
+  if (engine === "local" || !canRecord) return;
+  engine = "local"; store.set("jarvis-stt", "local");  // used from the next time listening starts
+  warmLocalSpeech();
+}
 function warmLocalSpeech() {
   addActivity("Loading Jarvis's speech recognition (the first time downloads about 75 MB)...", true);
   fetch(`/api/transcribe?key=${encodeURIComponent(KEY)}`, { method: "POST" })
@@ -1212,7 +1245,93 @@ phoneBtn.onclick = async () => {
   try { showPhone(await (await fetch(`/api/phone?key=${encodeURIComponent(KEY)}`)).json()); }
   catch { $("#phone-note").textContent = "Couldn't get the phone link."; }
 };
-$("#phone-close").onclick = () => { $("#phone").hidden = true; };updateToggles();
+$("#phone-close").onclick = () => { $("#phone").hidden = true; };
+// NEW KEY: only on the PC itself. Makes a fresh access key and disconnects every other device.
+const onThisPC = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+$("#phone-newkey").hidden = !onThisPC;
+$("#phone-newkey").onclick = () => {
+  if (!confirm("Make a new access key? Every other device (your phone too) is disconnected and has to scan the new QR code.")) return;
+  send({ type: "rotate_key" });
+  $("#phone").hidden = true;
+};updateToggles();
+
+// ---------- SETUP: every part of Jarvis with a light, the fix, and buttons that do it (PC only) ----------
+const setupBtn = $("#btn-setup");
+if (setupBtn && !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) setupBtn.hidden = true;
+async function setupApi(body) {
+  const r = await fetch(`/api/setup?key=${encodeURIComponent(KEY)}`, body ? {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+function setupRow(row) {
+  const el = document.createElement("details");
+  el.className = `setup-row ${row.state}`;
+  if (row.state === "fail") el.open = true;
+  el.innerHTML = `<summary><i></i><b></b><span></span></summary><div class="setup-body"><p class="setup-fix"></p><ol></ol><div class="setup-actions"></div><p class="setup-msg"></p></div>`;
+  el.querySelector("b").textContent = row.name;
+  el.querySelector("span").textContent = row.found;
+  el.querySelector(".setup-fix").textContent = row.fix || "";
+  const ol = el.querySelector("ol");
+  for (const step of row.guide || []) {
+    const li = document.createElement("li");
+    if (typeof step === "string") li.textContent = step;
+    else {
+      const a = document.createElement("a");
+      a.textContent = step.text + " \u2197"; a.href = "#";
+      a.onclick = (e) => { e.preventDefault(); setupApi({ action: "open", value: step.url }).catch(() => {}); };
+      li.appendChild(a);
+    }
+    ol.appendChild(li);
+  }
+  const msg = el.querySelector(".setup-msg"), box = el.querySelector(".setup-actions");
+  let input = null;
+  for (const act of row.actions || []) {
+    if (act.input && !input) {
+      input = document.createElement(act.input === "file" ? "textarea" : "input");
+      if (act.input !== "file") input.type = act.input;
+      input.placeholder = act.placeholder || "";
+      input.autocomplete = "off"; input.spellcheck = false;
+      if (act.input === "file") {  // drop the downloaded JSON file on it, or paste its contents
+        input.rows = 2;
+        input.addEventListener("dragover", (e) => e.preventDefault());
+        input.addEventListener("drop", async (e) => {
+          e.preventDefault();
+          const f = e.dataTransfer.files[0];
+          if (f) input.value = await f.text();
+        });
+      }
+      box.appendChild(input);
+    }
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = act.label;
+    b.onclick = async () => {
+      b.disabled = true; msg.textContent = "Working...";
+      try {
+        const r = await setupApi({ action: act.id, value: act.input ? input.value : "" });
+        msg.textContent = r.message;
+        if (act.input && act.input !== "file") input.value = "";
+      } catch (e) { msg.textContent = `Couldn't do that: ${e.message}`; }
+      b.disabled = false;
+    };
+    box.appendChild(b);
+  }
+  if (!row.guide?.length && !row.fix && !(row.actions || []).length) el.querySelector(".setup-body").remove();
+  return el;
+}
+async function loadSetup() {
+  const rows = $("#setup-rows");
+  rows.textContent = "Checking everything (about 20 seconds)...";
+  try {
+    const data = await setupApi();
+    rows.textContent = "";
+    const order = { fail: 0, warn: 1, ok: 2 };
+    data.rows.sort((a, b) => order[a.state] - order[b.state]).forEach((r) => rows.appendChild(setupRow(r)));
+  } catch (e) { rows.textContent = `Couldn't run the checks: ${e.message}`; }
+}
+if (setupBtn) setupBtn.onclick = () => { $("#setup").hidden = false; loadSetup(); };
+$("#setup-again").onclick = loadSetup;
+$("#setup-close").onclick = () => { $("#setup").hidden = true; };
 
 // ---------- diagnostics ----------
 function setGauge(id, value) {

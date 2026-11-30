@@ -8,6 +8,7 @@ import urllib.request
 
 from . import config, privacy, tools
 from .tools import S, tool
+from . import log
 
 PROMPT = ("You are JARVIS running a quick what-if simulation for {owner}. Using only the facts given (his calendar, "
           "reminders and recent spending) plus common sense, assess the scenario. Reply in 3 to 5 short spoken "
@@ -26,8 +27,8 @@ def _facts():
             lines.append("Calendar (next 14 days): " + ("; ".join(
                 f"{dt.datetime.fromisoformat(e['start']).strftime('%a %d %b %H:%M') if not e['all_day'] else e['start'] + ' all day'} "
                 f"{e['title'].strip()}" for e in evs[:40]) or "nothing scheduled"))
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
     rem = sorted(tools._load_reminders(), key=lambda r: r["due"])[:15]
     if rem:
         lines.append("Reminders: " + "; ".join(f"{r['due'][:16].replace('T', ' ')} {r['message']}" for r in rem))
@@ -35,8 +36,8 @@ def _facts():
         from . import spend
         s = spend.summary()
         lines.append(f"API spend this month: ${s['month']:.2f}, daily budget ${s['budget'] or 0:.2f}")
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
     lines.append(f"Now: {now:%A %d %B %Y, %H:%M}")
     return privacy.redact("\n".join(lines))
 

@@ -10,6 +10,7 @@ import json
 
 from . import config, privacy, tools
 from .tools import S, tool
+from . import log
 
 TRIPS_FILE = config.DATA_DIR / "trips.json"
 QUERY = ('(flight OR "boarding pass" OR itinerary OR "booking confirmation" OR "e-ticket" OR "hotel reservation") '
@@ -103,8 +104,8 @@ def _packing(days, weather):
             items.append("sun cream and sunglasses")
         if rain >= 40:
             items.append("an umbrella")
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
     return items
 
 
@@ -123,8 +124,8 @@ def trip_mode():
     weather = None
     try:
         weather = feeds.weather(t["destination"])
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
     days = 4
     if t.get("return_date"):
         try:

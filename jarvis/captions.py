@@ -6,6 +6,7 @@ import queue
 import threading
 
 from . import config
+from . import log
 
 STATE_FILE = config.DATA_DIR / "captions-on"
 _queue = queue.Queue()
@@ -21,8 +22,8 @@ def _make_click_through(root):
         style = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
         ctypes.windll.user32.SetWindowLongW(hwnd, GWL_EXSTYLE,
                                             style | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
 
 
 def _run():
@@ -197,8 +198,8 @@ def _next_event():
                 if start and start > now:
                     text = f"NEXT {start:%H:%M} {e['title'].strip()[:22].upper()}"
                     break
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
     _event_cache["text"] = text
     return text
 
@@ -214,8 +215,8 @@ def start_strip():
             try:
                 _ensure()
                 _queue.put(("strip", strip_text(), 0))
-            except Exception:
-                pass
+            except Exception as _e:
+                log.quiet(_e)
             time.sleep(30)
         _queue.put(("strip", ("", ""), 0))
     _strip_thread = threading.Thread(target=loop, daemon=True, name="status-strip")

@@ -11,6 +11,7 @@ import re
 
 from . import config, privacy, tools
 from .tools import S, tool
+from . import log
 
 SEVERE = re.compile(r"\b(earthquake|tsunami|missile|rocket|siren|air raid|terror|attack|shooting|explosion|evacuat\w*|"
                     r"wildfire|flood\w*|hurricane|cyclone|typhoon|tornado|blizzard|heatwave|heat wave|lockdown|outbreak)\b", re.I)
@@ -155,8 +156,8 @@ def situation_items():
                 items.append({"name": "Next event", "level": "caution" if mins <= 15 else "nominal",
                               "detail": f"{nxt['title'].strip()} in {mins} minutes" if mins < 120 else
                               f"{nxt['title'].strip()} at {nxt['start'][11:16]}"})
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
     return items
 
 

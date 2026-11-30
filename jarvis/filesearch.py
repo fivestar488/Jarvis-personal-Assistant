@@ -18,6 +18,7 @@ from pathlib import Path
 
 from . import config, privacy
 from .tools import S, tool
+from . import log
 
 DB_FILE = config.DATA_DIR / "files.db"
 TEXT_TYPES = {".txt", ".md", ".py", ".js", ".ts", ".html", ".css", ".json", ".csv", ".log", ".ini", ".yaml", ".yml",
@@ -237,7 +238,7 @@ def start():
         while True:
             try:
                 index()
-            except Exception:
-                pass
+            except Exception as _e:
+                log.quiet(_e)
             time.sleep(4 * 3600)
     threading.Thread(target=loop, daemon=True, name="file-index").start()

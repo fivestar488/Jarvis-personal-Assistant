@@ -46,6 +46,7 @@
       <button type="button" data-a="playpause" title="Play / pause" class="np-pp">&#10074;&#10074;</button>
       <button type="button" data-a="next" title="Next">&#9654;&#9654;</button>
     </div>
+    <button id="btn-setup" class="chip" title="Set up and check every part of Jarvis: Gmail, Spotify, Telegram, voice, microphone...">SETUP</button>
     <button id="btn-phone" class="chip" title="Connect your phone">PHONE</button>
     <span id="meeting-badge" title="Meeting mode: Jarvis is taking notes. Say &quot;Jarvis, end meeting&quot; to finish."><i></i>MEETING</span>
     <button id="btn-power" class="chip" title="Low Power Mode: pauses always-on listening, hand tracking and animations to save battery">POWER</button>
@@ -139,6 +140,7 @@
       </svg>
     </div>
     <div class="state-label" id="state-label">STANDBY</div>
+    <div id="latency" title="Time from your request to Jarvis's first word"></div>
     <div class="subtitle" id="subtitle"></div>
     <div class="quick" id="quick" aria-label="Quick commands">
       <button data-say="Give me my morning briefing.">BRIEFING</button>
@@ -206,14 +208,23 @@
     <div class="phone-net"><i></i><span id="phone-net">Checking network...</span></div>
     <div id="phone-qr" class="phone-qr"></div>
     <p id="phone-note"></p>
-    <div class="modal-actions"><button id="phone-close" class="allow">DONE</button></div>
+    <div class="modal-actions"><button id="phone-newkey" class="deny" title="Make a new access key: every other device is disconnected and has to scan the new code">NEW KEY</button><button id="phone-close" class="allow">DONE</button></div>
+  </div>
+</div>
+
+<div id="setup" class="modal" hidden>
+  <div class="modal-box setup-box">
+    <h3>Setup</h3>
+    <p class="setup-intro">Every part of Jarvis, checked. Green is working, amber is optional or partly set up, red needs fixing. Open a row for the steps.</p>
+    <div id="setup-rows" class="setup-rows">Checking everything (about 20 seconds)...</div>
+    <div class="modal-actions"><button id="setup-again" class="deny">CHECK AGAIN</button><button id="setup-close" class="allow">DONE</button></div>
   </div>
 </div>
 
 <div id="locked" class="modal" hidden>
   <div class="modal-box">
     <h3>Access Denied</h3>
-    <p>This device isn't authorized. Open the link shown in Jarvis's console window, or scan its QR code.</p>
+    <p>This device isn't authorized. Open the link shown in Jarvis's console window, or scan its QR code. On plain Wi-Fi, a new device also has to be approved on the PC.</p>
   </div>
 </div>
 

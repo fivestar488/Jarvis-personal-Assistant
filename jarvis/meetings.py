@@ -8,6 +8,7 @@ import threading
 import time
 
 from . import config, google_tools, notify, privacy
+from . import log
 
 STATE_FILE = config.DATA_DIR / "meeting_briefs.json"
 CHECK_SECONDS = 60
@@ -139,8 +140,8 @@ def start():
         while True:
             try:
                 check()
-            except Exception:
-                pass  # no internet or Google hiccup: try again next minute
+            except Exception as _e:  # no internet or Google hiccup: try again next minute
+                log.quiet(_e)
             time.sleep(CHECK_SECONDS)
 
     _loop = threading.Thread(target=run, daemon=True)

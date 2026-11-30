@@ -11,6 +11,7 @@ import socket
 import subprocess
 import sys
 from pathlib import Path
+from . import log
 
 ROOT = Path(__file__).resolve().parent.parent
 OK, WARN, FAIL = "ok", "warn", "fail"  # warn = optional or partly working; fail = Jarvis won't work properly
@@ -89,14 +90,22 @@ def _check_claude():
 
 
 def _check_voice():
+    from . import voice
+    if voice.local_voice_on():
+        try:
+            if voice.local_tts("Test")[:4] == b"RIFF":
+                engine = "Kokoro" if voice.kokoro_status() == "fast" else "the Windows voice"
+                return OK, "Voice", f"all-local: speaking with {engine} and listening with Whisper, nothing sent online", ""
+        except Exception as e:
+            return FAIL, "Voice", f"the local voice failed: {e}", "Say 'local voice off' to use the online voice."
     try:
         import asyncio
         from .voice import synthesize
         audio = asyncio.run(synthesize("Test", tone=None))
         if audio:
-            return OK, "Voice", "Jarvis's voice works", ""
-    except Exception:
-        pass
+            return OK, "Voice", "Jarvis's voice works (online; say 'all local voice on' to keep it on this PC)", ""
+    except Exception as _e:
+        log.quiet(_e)
     return WARN, "Voice", "couldn't reach Microsoft's voice service", (
         "Check the internet. Until then Jarvis uses the robotic Windows voice.")
 
@@ -221,8 +230,8 @@ def _check_tailscale():
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         if out.returncode == 0:
             return OK, "Phone away from home", "Tailscale connected", ""
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
     return WARN, "Phone away from home", "Tailscale is installed but not connected", "Open Tailscale and sign in."
 
 
@@ -246,6 +255,19 @@ def _check_disk():
     return WARN, "Disk space", f"only {free:.1f} GB free", "Free up some space: speech and offline models need a few GB."
 
 
+def _check_errors():
+    """Problems that keep happening in the background (from data/errors.log)."""
+    recent = log.recent(24)
+    total = sum(n for _, n in recent)
+    if total < 3:
+        return OK, "Background jobs", "running smoothly", ""
+    worst, n = recent[0]
+    module = worst.split(":")[0].removeprefix("jarvis.")
+    return WARN, "Background jobs", f"{total} hiccups in the last day, mostly in {module} ({n})", (
+        f"Usually harmless (a site or the internet blipped). If it keeps happening, the details are in "
+        f"{log.FILE} - send that file's last few lines along when asking for help.")
+
+
 def run(inside_jarvis=False):
     """All the checks, in order: [(status, name, what we found, how to fix it)]."""
     results = []
@@ -254,7 +276,8 @@ def run(inside_jarvis=False):
     if any(r[0] == FAIL for r in results[1:]):
         return results  # without the components or settings, the rest can't be checked
     checks = [_check_internet, _check_claude, _check_voice, _check_speakers, _check_microphone, _check_camera,
-              _check_google, _check_spotify, _check_telegram, _check_offline, _check_tailscale, _check_disk]
+              _check_google, _check_spotify, _check_telegram, _check_offline, _check_tailscale, _check_disk,
+              _check_errors]
     for check in checks:
         try:
             results.append(check())

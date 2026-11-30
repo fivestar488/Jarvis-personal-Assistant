@@ -1297,6 +1297,7 @@ const Holo = (() => {
     try { res = hand.landmarker.detectForVideo(v, now); } catch { return; }
     track(res.landmarks || [], now);
     drawCam(res.landmarks || []);
+    drawDeskHands(res.landmarks || []);
   }
 
   // The cursors are drawn every screen refresh (60-144 times a second), gliding towards where the filtered hand
@@ -1541,6 +1542,89 @@ const Holo = (() => {
     hand.hover?.classList.remove("holo-target");
     hand.hover = node;
     node?.classList.add("holo-target");
+  }
+
+  // ---------- the holodesk's hand model: your hands drawn clearly over the camera ----------
+  // On the holodesk your own hands get a clean glowing outline (bones, joints, fingertips) right on top of them in
+  // the video, so it's easy to see what Jarvis sees. A pinch lights up between thumb and finger. While your hands
+  // are up, the top bar and the command line fade away so it's just you, the camera and the glass.
+  const deskHands = { cv: null, ctx: null, prev: [], seenAt: 0 };
+  const TIPS = new Set([4, 8, 12, 16, 20]);
+  function deskHandsCanvas() {
+    if (deskHands.cv) return deskHands.cv;
+    deskHands.cv = document.createElement("canvas");
+    deskHands.cv.id = "desk-hands";
+    document.body.appendChild(deskHands.cv);
+    deskHands.ctx = deskHands.cv.getContext("2d");
+    const size = () => {
+      const r = devicePixelRatio || 1;
+      deskHands.cv.width = innerWidth * r; deskHands.cv.height = innerHeight * r;
+      deskHands.ctx.setTransform(r, 0, 0, r, 0, 0);
+    };
+    addEventListener("resize", size);
+    size();
+    return deskHands.cv;
+  }
+  function drawDeskHands(landmarks) {
+    if (!document.body.classList.contains("holodesk")) {
+      if (deskHands.ctx) deskHands.ctx.clearRect(0, 0, innerWidth, innerHeight);
+      document.body.classList.remove("hands-up");
+      return;
+    }
+    deskHandsCanvas();
+    const ctx = deskHands.ctx, now = performance.now();
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    // screen points for each hand, lightly smoothed against the last frame so the outline doesn't shimmer
+    const hands = landmarks.map((lm, h) => {
+      const pts = lm.map((p) => toScreen({ x: 1 - p.x, y: p.y }));
+      const before = deskHands.prev[h];
+      if (before && Math.hypot(before[0].x - pts[0].x, before[0].y - pts[0].y) < innerWidth * 0.08) {
+        for (let i = 0; i < pts.length; i++) {
+          pts[i] = { x: before[i].x + (pts[i].x - before[i].x) * 0.65, y: before[i].y + (pts[i].y - before[i].y) * 0.65 };
+        }
+      }
+      return pts;
+    });
+    deskHands.prev = hands;
+    if (hands.length) deskHands.seenAt = now;
+    document.body.classList.toggle("hands-up", now - deskHands.seenAt < 1500);
+    for (const pts of hands) {
+      const size = Math.hypot(pts[0].x - pts[9].x, pts[0].y - pts[9].y) || 80;
+      const w = clamp(size / 22, 2.5, 6);
+      // the palm, filled very faintly
+      ctx.beginPath();
+      [0, 1, 5, 9, 13, 17].forEach((i, n) => (n ? ctx.lineTo(pts[i].x, pts[i].y) : ctx.moveTo(pts[i].x, pts[i].y)));
+      ctx.closePath();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.07)";
+      ctx.fill();
+      // bones: a soft glow underneath, a crisp white line on top
+      ctx.lineCap = ctx.lineJoin = "round";
+      for (const [glow, width, colour] of [[18, w * 2.4, "rgba(170, 220, 255, 0.28)"], [6, w, "rgba(255, 255, 255, 0.95)"]]) {
+        ctx.shadowColor = "rgba(150, 210, 255, 0.9)"; ctx.shadowBlur = glow;
+        ctx.strokeStyle = colour; ctx.lineWidth = width;
+        ctx.beginPath();
+        for (const [a, b] of BONES) { ctx.moveTo(pts[a].x, pts[a].y); ctx.lineTo(pts[b].x, pts[b].y); }
+        ctx.stroke();
+      }
+      // joints, with bigger fingertips
+      ctx.shadowBlur = 10;
+      for (let i = 0; i < pts.length; i++) {
+        ctx.beginPath();
+        ctx.arc(pts[i].x, pts[i].y, TIPS.has(i) ? w * 1.7 : w * 1.05, 0, Math.PI * 2);
+        ctx.fillStyle = TIPS.has(i) ? "#ffffff" : "rgba(235, 245, 255, 0.9)";
+        ctx.fill();
+      }
+      // a pinch: a bright ring between thumb and index finger
+      const pinch = Math.hypot(pts[4].x - pts[8].x, pts[4].y - pts[8].y) / size;
+      if (pinch < 0.45) {
+        const mx = (pts[4].x + pts[8].x) / 2, my = (pts[4].y + pts[8].y) / 2;
+        ctx.shadowBlur = 24; ctx.shadowColor = "rgba(160, 225, 255, 1)";
+        ctx.strokeStyle = `rgba(255, 255, 255, ${clamp(1.4 - pinch * 2.5, 0.35, 1)})`;
+        ctx.lineWidth = w;
+        ctx.beginPath(); ctx.arc(mx, my, w * 4, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.shadowBlur = 0;
+    }
   }
 
   // The little camera preview, with your hand's joints drawn on it
@@ -2123,5 +2207,6 @@ const Holo = (() => {
     return false;
   }
 
-  return { handle, onClap, wantsClaps: () => isOpen || hand.on, isOpen: () => isOpen };
+  // (showHands draws a given pose: used by the demo tour and the README screenshots, which have no real hands)
+  return { handle, onClap, wantsClaps: () => isOpen || hand.on, isOpen: () => isOpen, showHands: drawDeskHands };
 })();

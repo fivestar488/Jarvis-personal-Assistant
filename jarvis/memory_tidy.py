@@ -9,6 +9,7 @@ import time
 
 from . import config
 from .tools import _save_memory, load_memory, tool
+from . import log
 
 BACKUP_DIR = config.DATA_DIR / "memory_backups"
 JOURNAL_FILE = config.DATA_DIR / "memory_journal.json"
@@ -103,8 +104,8 @@ def start():
                 now = dt.datetime.now()
                 if now.hour >= TIDY_FROM_HOUR and state.get("last_day") != now.date().isoformat():
                     tidy()
-            except Exception:
-                pass
+            except Exception as _e:
+                log.quiet(_e)
             time.sleep(30 * 60)
 
     _loop = threading.Thread(target=loop, daemon=True)

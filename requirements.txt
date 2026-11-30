@@ -1,42 +1,47 @@
+# Exact versions that are known to work together (tested). To update: change a version, run the tests
+# (jarvis-tests.bat, or 'python -m pytest tests'), and check the HUD still starts.
 # Brain
-anthropic>=0.70
-python-dotenv
-rich
+anthropic==2.3.0
+python-dotenv==1.2.4
+rich==15.0.0
 
 # HUD (web interface, also on your phone)
-fastapi
-uvicorn[standard]
-qrcode
+fastapi==0.162.0
+uvicorn[standard]==0.54.0
+qrcode==8.2
 
 # PC control
-psutil
-pyautogui
-pyperclip
-pillow
+psutil==7.2.2
+pyautogui==0.9.54
+pyperclip==1.11.0
+pillow==13.0.0
 
 # Phone notifications, Spotify
-pywebpush
-spotipy
+pywebpush==2.5.0
+spotipy==2.26.0
 
 # Gmail, Google Calendar, webcam
-google-api-python-client
-google-auth-oauthlib
-google-auth-httplib2
-opencv-python
+google-api-python-client==2.201.0
+google-auth-oauthlib==1.5.0
+google-auth-httplib2==0.4.4
+opencv-python==5.0.0.93
 
 # Voice
-edge-tts
-pygame
-pyttsx3
-SpeechRecognition
-PyAudio
-faster-whisper
-numpy
-pypdf>=5,<7
+edge-tts==7.3.1
+pygame==2.6.1
+pyttsx3==2.99
+SpeechRecognition==3.17.0
+PyAudio==0.2.14
+faster-whisper==1.2.1
+numpy==2.5.4
+pypdf==6.21.4
 
 # Music in any app (Windows media session), PDF pages on the holodesk
-winrt-runtime
-winrt-Windows.Media.Control
-winrt-Windows.Foundation
-winrt-Windows.Foundation.Collections
-pypdfium2
+winrt-runtime==4.2.1
+winrt-Windows.Media.Control==4!10.0.28000.2957
+winrt-Windows.Foundation==4!10.0.28000.2957
+winrt-Windows.Foundation.Collections==4!10.0.28000.2957
+pypdfium2==5.15.2
+
+# Plug-in tools (MCP servers listed in data/mcp.json)
+mcp==2.3.0

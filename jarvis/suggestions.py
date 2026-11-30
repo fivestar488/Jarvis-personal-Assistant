@@ -9,6 +9,7 @@ import threading
 import time
 
 from . import config, google_tools, privacy
+from . import log
 
 SUGGESTIONS_FILE = config.DATA_DIR / "suggestions.json"
 PASS_EVERY_HOURS = 3
@@ -171,8 +172,8 @@ def start():
         while True:
             try:
                 run_pass()
-            except Exception:
-                pass
+            except Exception as _e:
+                log.quiet(_e)
             time.sleep(15 * 60)
 
     _loop = threading.Thread(target=loop, daemon=True)

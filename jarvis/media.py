@@ -11,6 +11,7 @@ import time
 
 from . import tools
 from .tools import tool
+from . import log
 
 APP_NAMES = {"spotify": "Spotify", "chrome": "Chrome", "msedge": "Edge", "opera": "Opera", "firefox": "Firefox",
              "brave": "Brave", "vlc": "VLC", "zune": "Media Player", "microsoft.media": "Media Player",
@@ -98,8 +99,8 @@ def control(action, seconds=0):
         if _run(_do(action, seconds)):
             threading.Timer(0.6, push_now_playing).start()
             return True
-    except Exception:
-        pass
+    except Exception as _e:
+        log.quiet(_e)
     if action in ("playpause", "play", "pause", "next", "previous", "stop"):
         import pyautogui
         pyautogui.press({"playpause": "playpause", "play": "playpause", "pause": "playpause", "next": "nexttrack",
@@ -157,7 +158,7 @@ def start():
         while True:
             try:
                 push_now_playing()
-            except Exception:
-                pass
+            except Exception as _e:
+                log.quiet(_e)
             time.sleep(3)
     threading.Thread(target=loop, daemon=True, name="now-playing").start()

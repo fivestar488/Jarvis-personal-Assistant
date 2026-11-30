@@ -14,6 +14,7 @@ import uuid
 
 from . import config, tools
 from .tools import tool
+from . import log
 
 RANK = {"nominal": 0, "note": 1, "caution": 2, "warning": 3, "critical": 4}
 
@@ -245,6 +246,6 @@ def start():
             time.sleep(60)
             try:
                 _tick(state)
-            except Exception:
-                pass
+            except Exception as _e:
+                log.quiet(_e)
     threading.Thread(target=loop, daemon=True, name="vitals").start()

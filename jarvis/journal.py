@@ -15,6 +15,7 @@ import time
 
 from . import config, privacy
 from .tools import S, tool
+from . import log
 
 FOLDER = config.DATA_DIR / "journal"
 ON_FILE = config.DATA_DIR / "journal-on"
@@ -65,8 +66,8 @@ def _loop():
             entry = {"t": now.strftime("%H:%M"), "app": fg[0], "title": privacy.redact(fg[1])[:150]}
             with open(FOLDER / f"{now:%Y-%m-%d}.jsonl", "a", encoding="utf-8") as f:
                 f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        except Exception:
-            pass
+        except Exception as _e:
+            log.quiet(_e)
 
 
 def start():

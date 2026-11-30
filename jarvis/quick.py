@@ -349,6 +349,22 @@ def _wave5(t):
     if m:
         return standup.standup("recap", (m.group(1) or "today").strip())
 
+    if re.fullmatch(r"(?:make a |get a |give me a )?new (?:phone |access )?key|rotate (?:my |the )?(?:phone |access )?key|"
+                    r"change (?:my |the )?(?:phone |access )?key", t):
+        from . import tools
+        return tools.run("new_phone_key", {})[0] if "new_phone_key" in tools.TOOLS else None
+
+    m = re.fullmatch(r"(?:turn |switch )?(?:on |off )?(?:the )?(?:all[ -]?local|local|private|offline) voice(?: mode)?"
+                     r"(?: on| off)?|(?:keep|make) my voice private", t)
+    if m:
+        from . import tools
+        off = t.endswith(" off") or t.startswith(("turn off", "switch off"))
+        return tools.run("all_local_voice", {"on": not off})[0] if "all_local_voice" in tools.TOOLS else None
+
+    if re.fullmatch(r"(?:list|show|what are) (?:my |the )?mcp(?: tools| servers| plugins)?|my mcp tools", t):
+        from . import mcp_client
+        return mcp_client.mcp_tools()
+
     # trigger phrases and the routine spotter
     if re.fullmatch(r"(?:edit|open|change) (?:my |the )?triggers?(?: file| phrases?)?|add a trigger(?: phrase)?", t):
         return triggers.trigger_phrases("edit")

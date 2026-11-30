@@ -16,6 +16,7 @@ import requests
 
 from . import config
 from .tools import I, S, tool
+from . import log
 
 WATCHERS_FILE = config.DATA_DIR / "watchers.json"
 MAX_WATCHERS = 20
@@ -192,8 +193,8 @@ def start():
         while True:
             try:
                 run_due()
-            except Exception:
-                pass
+            except Exception as _e:
+                log.quiet(_e)
             time.sleep(60)
 
     _loop = threading.Thread(target=loop, daemon=True)
