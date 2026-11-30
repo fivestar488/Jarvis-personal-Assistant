@@ -949,3 +949,53 @@ body:not(.holodesk) #desk-pen { display: none; }
 @keyframes botZ { 0% { opacity: 0; transform: translateY(6px); } 30%, 70% { opacity: .8; } 100% { opacity: 0; transform: translateY(-10px); } }
 #bot.roaming { position: fixed; left: 0; top: 0; z-index: 60; opacity: .95; transition: none; display: block !important;
                filter: drop-shadow(0 0 12px rgba(var(--c-rgb), .7)); }
+
+/* ---------- HOLODESK glass: clear and neutral, not the theme's colour ----------
+   On the holodesk everything that pops up is plain clear glass (a whisper of white, a thin bright edge), so the
+   room shows through and the pictures keep their true colours. The normal HUD keeps its themed look. */
+body.holodesk { --glass: rgba(255, 255, 255, .06); --glass-edge: rgba(255, 255, 255, .38); --glass-text: rgba(255, 255, 255, .92);
+                --glass-muted: rgba(255, 255, 255, .55); }
+body.holodesk #desk-bg::after { background: radial-gradient(ellipse at 50% 45%, transparent 50%, rgba(0, 0, 0, .45)); }
+body.holodesk .holo-img {
+  background: linear-gradient(168deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .02));
+  border: 1px solid var(--glass-edge);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .45);
+  backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+}
+body.holodesk .holo-img.held { box-shadow: 0 0 0 1px rgba(255, 255, 255, .6), 0 24px 60px rgba(0, 0, 0, .45); filter: brightness(1.05); }
+body.holodesk .holo-img.presented { box-shadow: 0 30px 90px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .45); }
+body.holodesk .holo-img.holo-target { border-color: rgba(255, 255, 255, .85); }
+body.holodesk .holo-img figcaption b { color: var(--glass-text); text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+body.holodesk .holo-img figcaption span { color: var(--glass-muted); text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+/* arriving: a soft white light instead of the theme colour, then its true colours */
+body.holodesk .holo-img.mat img { filter: brightness(1.45) saturate(.15) contrast(1.05); }
+body.holodesk .holo-img.mat .hi-pic::after { background: linear-gradient(180deg, transparent, rgba(255, 255, 255, .7), transparent); }
+body.holodesk .hi-x { background: rgba(0, 0, 0, .35); border-color: var(--glass-edge); color: var(--glass-text);
+                      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+body.holodesk .hi-dim { background: rgba(0, 0, 0, .45); }
+/* the desk's own buttons, the bin, the toast and the music strip */
+body.holodesk #ink-bar button, body.holodesk #desk-pen, body.holodesk #desk-toast, body.holodesk #np, body.holodesk #holo-bin {
+  background: var(--glass); border-color: var(--glass-edge); color: var(--glass-text); box-shadow: 0 6px 24px rgba(0, 0, 0, .3);
+  text-shadow: none; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+body.holodesk #ink-bar button:hover, body.holodesk #desk-pen:hover, body.holodesk #desk-pen.on { background: rgba(255, 255, 255, .16); }
+body.holodesk #np b { color: var(--glass-text); } body.holodesk #np small { color: var(--glass-muted); }
+body.holodesk #np button { color: var(--glass-text); } body.holodesk #np .np-eq i { background: var(--glass-text); }
+body.holodesk #holo-bin.armed { background: rgba(255, 70, 70, .22); border-color: rgba(255, 110, 110, .9); color: #fff; }
+/* approval pop-ups and the like */
+body.holodesk .modal { background: rgba(0, 0, 0, .35); }
+body.holodesk .modal-box { background: rgba(255, 255, 255, .08); border-color: var(--glass-edge);
+                           backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+/* the command line along the bottom: glass too */
+body.holodesk .toggle { border-color: rgba(255, 255, 255, .22); color: var(--glass-muted); border-radius: 999px; }
+body.holodesk .toggle.on { background: rgba(255, 255, 255, .14); border-color: var(--glass-edge); color: var(--glass-text);
+                           box-shadow: none; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+body.holodesk .exec { background: rgba(255, 255, 255, .14); color: var(--glass-text); box-shadow: none; clip-path: none;
+                      border: 1px solid var(--glass-edge); border-radius: 999px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+body.holodesk .exec:hover { background: rgba(255, 255, 255, .24); }
+body.holodesk #input { background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px;
+                       color: var(--glass-text); padding-left: 20px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+body.holodesk #input::placeholder { color: var(--glass-muted); }
+body.holodesk #input:focus { border-color: var(--glass-edge); box-shadow: none; }
+body.holodesk .mic:not(.active) { border-color: var(--glass-edge); background: rgba(255, 255, 255, .08); box-shadow: none; }
+body.holodesk .mic:not(.active) svg { fill: var(--glass-text); }
