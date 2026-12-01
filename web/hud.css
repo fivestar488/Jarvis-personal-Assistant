@@ -1040,3 +1040,15 @@ body.holodesk.hands-up .hand-cursor { opacity: .55; }
   border: 1px solid var(--cyan); color: var(--cyan); cursor: pointer; }
 .setup-actions button:hover { background: rgba(var(--c-rgb), .12); }
 .setup-msg { color: var(--cyan-hi) !important; min-height: 1em; margin-top: 8px !important; }
+#desk-toast { max-width: 86vw; text-align: center; white-space: normal; line-height: 1.6; }
+#desk-toast.long.show { animation: deskToast 5s ease-out; font-size: 11px; }
+
+/* presence (jarvis/presence.py): someone else at the desk while you're away hides anything private */
+body.private-hide .log, body.private-hide .panel.left, body.private-hide [data-card="comms"],
+body.private-hide .agenda-card, body.private-hide #holo-images, body.private-hide .subtitle { visibility: hidden !important; }
+body.private-hide::after { content: "AWAITING AUTHORISED USER"; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  font-family: var(--hud-font); letter-spacing: .4em; font-size: 14px; color: var(--cyan); z-index: 200; pointer-events: none; }
+
+/* live labels on the holodesk (holo.js): white target-lock brackets on everyday objects */
+#desk-labels { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 79; pointer-events: none; display: none; }
+body.holodesk.labels-on #desk-labels { display: block; }

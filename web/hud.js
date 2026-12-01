@@ -627,6 +627,7 @@ function handle(ev) {
       hasActivationSong = !!ev.activation_song;
       clapToWake = ev.clap_to_wake !== false;
       if (ev.local_voice) useLocalEars();
+      if (typeof Holo !== "undefined") Holo.handle({ type: "holo", action: "presence", on: !!ev.presence });
       if (ev.hotkey && canListen) micBtn.title = `Push to talk (or press ${ev.hotkey.toUpperCase()} in any app)`;
       addActivity("Secure uplink established.", true);
       break;
@@ -673,6 +674,10 @@ function handle(ev) {
       else if (!currentSrc) afterSpeaking();
       break;
     }
+    case "privacy":  // presence: someone else sat down while you're away, so the private panels are hidden
+      document.body.classList.toggle("private-hide", !!ev.hide);
+      if (ev.hide) addActivity("Someone else is at the desk: private panels hidden until you're back.", true);
+      break;
     case "local_voice":  // "all local voice on/off": listen with Whisper on the PC instead of the browser's service
       if (ev.on) useLocalEars();
       else if (SR) { engine = "browser"; store.set("jarvis-stt", "browser"); }
@@ -836,6 +841,10 @@ if (canListen && engine === "local") warmLocalSpeech();
 // first word isn't clipped) and sends each phrase to the PC. To the rest of the code it looks just like
 // the browser's SpeechRecognition: start(), abort(), onresult, onerror, onend.
 const PRE_ROLL_MS = 400, PHRASE_END_MS = 950, MAX_PHRASE_MS = 25000;
+// Smart Turn (jarvis/smart_turn.py): after a short pause, ask the PC whether you sounded finished. If so the phrase
+// goes straight away; if you were mid-thought ("remind me to, um...") it waits longer for you to carry on.
+const TURN_ASK_MS = 400, TURN_WAIT_MS = 2200;
+let turnAvailable = true;  // until the PC says the model isn't there
 
 function to16k(input, rate) {
   const ratio = rate / 16000, out = new Int16Array(Math.floor(input.length / ratio));
@@ -890,7 +899,11 @@ class LocalRecognition {
     } else {
       this.phrase.push(chunk);
       if (loud) this.lastLoud = now;
-      if (now - this.lastLoud > PHRASE_END_MS || now - this.started > MAX_PHRASE_MS) this.finishPhrase();
+      const quiet = now - this.lastLoud;
+      if (turnAvailable && quiet > TURN_ASK_MS && this.turnFor !== this.lastLoud) this.askTurn(this.lastLoud);
+      const verdict = this.turn && this.turn.for === this.lastLoud ? this.turn : null;
+      const limit = !turnAvailable || !verdict ? PHRASE_END_MS : verdict.complete ? TURN_ASK_MS : TURN_WAIT_MS;
+      if (quiet > limit || now - this.started > MAX_PHRASE_MS) this.finishPhrase();
     }
     // While you're talking or a phrase is being transcribed, keep the command open (like the browser's
     // interim results) and say what's happening.
@@ -900,7 +913,21 @@ class LocalRecognition {
         : speechReady ? "(transcribing…)" : "(speech recognition still loading - first time only…)", false);
     }
   }
+  askTurn(at) {
+    this.turnFor = at;
+    const parts = this.phrase, pcm = new Int16Array(parts.reduce((n, p) => n + p.length, 0));
+    parts.reduce((o, p) => (pcm.set(p, o), o + p.length), 0);
+    const tail = pcm.subarray(Math.max(0, pcm.length - 8 * 16000));  // the model only looks at the last 8 s
+    fetch(`/api/turn?key=${encodeURIComponent(KEY)}`, { method: "POST", body: tail.slice().buffer })
+      .then((r) => (r.ok ? r.json() : { available: false }))
+      .then((r) => {
+        if (!r.available) { if (r.usable === false) turnAvailable = false; return; }  // off or no model: fixed pause
+        this.turn = { for: at, complete: r.complete };
+      })
+      .catch(() => {});
+  }
   finishPhrase() {
+    this.turn = null; this.turnFor = null;
     const parts = this.phrase, pcm = new Int16Array(parts.reduce((n, p) => n + p.length, 0));
     parts.reduce((at, p) => (pcm.set(p, at), at + p.length), 0);
     this.phrase = null;

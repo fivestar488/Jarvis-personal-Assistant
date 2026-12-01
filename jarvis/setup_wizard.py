@@ -50,6 +50,8 @@ ACTIONS = {
                 {"id": "spotify_connect", "label": "SIGN IN"}],
     "Telegram": [{"id": "telegram_token", "label": "SAVE", "input": "password", "placeholder": "Bot token from @BotFather"}],
     "Voice": [{"id": "local_voice_on", "label": "ALL-LOCAL VOICE"}, {"id": "local_voice_off", "label": "ONLINE VOICE"}],
+    "Graphics card": [{"id": "gpu_models", "label": "DOWNLOAD MODELS"}, {"id": "gpu_pack", "label": "GPU SPEECH PACK"},
+                      {"id": "designed_voice", "label": "DESIGNED VOICE (TRIAL)"}],
     "Start with Windows": [{"id": "autostart_on", "label": "START WITH WINDOWS"}, {"id": "autostart_off", "label": "DON'T"}],
     "Claude API": [{"id": "api_key", "label": "SAVE", "input": "password", "placeholder": "sk-ant-..."}],
 }
@@ -133,6 +135,16 @@ def act(action, value=""):
             return "That doesn't look like a Claude API key (it starts with sk-ant-)."
         env_set("ANTHROPIC_API_KEY", value)
         return "Saved. Restart Jarvis to use the new key."
+    if action == "designed_voice":
+        from . import designed_voice, gpu
+        if not gpu.info():
+            return "The designed voice needs an NVIDIA graphics card, and there isn't one on this PC."
+        return designed_voice.install()
+    if action in ("gpu_models", "gpu_pack"):
+        from . import gpu
+        if not gpu.info():
+            return "There's no NVIDIA graphics card on this PC, so there's nothing to download."
+        return gpu.install("models" if action == "gpu_models" else "pack")
     if action in ("autostart_on", "autostart_off"):
         from . import tools
         return tools.run("start_with_windows", {"on": action == "autostart_on"})[0]

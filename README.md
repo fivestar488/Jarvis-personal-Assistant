@@ -269,7 +269,9 @@ Turn on **GESTURE** at the bottom of the HUD (or say "turn on hand control"), th
 <p align="center"><sub>The clean view, with a standup update and music control (demo data).</sub></p>
 
 - **Holodesk mode:** click **HOLODESK** at the bottom of the HUD, or say "holodesk mode". Your webcam fills the screen like a mirror. Pictures and holograms float over you as glass, and the cursor sits on your real fingertip. "Holodesk off" ends it.
-- **Your hands, drawn clearly:** on the holodesk your hands get a clean glowing outline (bones, joints and bigger fingertips) right on top of them in the camera, and a pinch lights up between thumb and finger. While your hands are up, the top bar and the command line fade away, so it's just you, the camera and the glass.
+- **Your hands, drawn realistically:** whenever a picture, hologram or drawing is up, your hands are drawn on the main screen as shaded hands (palm, fingers, knuckles, nails, a soft shadow), a little smaller than life, with a ring of light when you pinch. While your hands are up on the holodesk, the top bar and the command line fade away. Skin tone: light, medium, tan, brown or dark.
+- **Live labels:** say **"show labels"** on the holodesk and everyday objects in the camera view get white target-lock brackets with their name (people aren't labelled). Pinch a label, or click it, to drop a close-up of that thing onto the desk as a glass card. It runs in the browser on your PC (Google's MediaPipe object detector, Apache-2.0). "Hide labels" stops it.
+- **Camera coaching:** if the room is too dark for hand tracking, or your hands are too close to or too far from the camera, Jarvis says so once, on screen.
 - **Pictures on glass:** "show me a picture of the Eiffel Tower" (or "3 photos of red pandas", or a photo on your PC).
   - Pinch a picture to carry it. A quick pinch spotlights it.
   - Pinch with both hands to stretch it, or fling it to throw it away.
@@ -450,6 +452,35 @@ Say **"all local voice on"** (or set `JARVIS_LOCAL_VOICE=on` in `.env`). Jarvis 
 **Hearing names right:** both are given a short list of words you use, so they're less likely to mishear them: your routines and trigger phrases, people who emailed you, this week's calendar, your Spotify artists and the apps on your PC. The list is made on your PC, kept in `data/vocab.json`, and refreshed twice a day. Jarvis's own words ("holodesk", "hologram") are put right if they're misheard.
 
 **Saying things right:** say **"edit my pronunciations"** to open a list where you write lines like `Nvidia = en-vidia`. Every voice uses it. The local voices also read times, money, percentages, temperatures and shortcuts as words ("$0.40" becomes "forty cents", "4:30 pm" becomes "four thirty p m"), and skip emoji.
+
+### Presence (opt-in)
+
+Say **"learn my face"** (Jarvis looks at you through the webcam for a few seconds), then **"presence on"**.
+- **Sit down after a while away:** "Welcome back, sir."
+- **Walk away:** the PC locks after 90 seconds without you (`JARVIS_WALKAWAY_LOCK`, `0` = never).
+- **Someone else sits down while you're away:** the conversation and private panels are hidden until you're back.
+
+Your face is stored only as a list of numbers in `data/face.json`, never as a photo, and it never leaves the PC. The face models are OpenCV's YuNet (MIT) and SFace (Apache-2.0). **Faces are easy to fool with a photo, so presence never approves anything:** it only greets, locks and hides. "Presence off" frees the camera; "forget my face" deletes it.
+
+### Knowing when you've finished talking
+
+When Jarvis listens with his own speech recognition (the all-local voice, or when Edge's isn't available), a small model on your PC listens to *how* you paused (Smart Turn v3, BSD-2-Clause). If you sounded finished, your words go straight away; if you were mid-thought ("remind me to call, um..."), he waits up to about 2 seconds for you to carry on. `JARVIS_SMART_TURN=off` goes back to a fixed pause.
+
+### With an NVIDIA graphics card (for example an RTX 4060)
+
+At startup Jarvis checks for an NVIDIA card. If it finds one, it uses the best offline models that fit in the card's memory and are already downloaded (unless you chose models yourself in `.env`):
+
+| Card memory | Offline brain | Offline eyes | Dictation |
+|---|---|---|---|
+| 8 GB (RTX 4060) | qwen3:8b | qwen3-vl:8b (loaded only when needed) | Whisper large-v3-turbo on the GPU |
+| 6 GB | qwen3:4b | qwen3-vl:4b | Whisper small.en |
+
+The **SETUP** screen's **Graphics card** row shows what was found, with buttons:
+- **DOWNLOAD MODELS:** the offline models for that card (a few GB).
+- **GPU SPEECH PACK:** about 1 GB. The natural British voice (Kokoro) then runs on the GPU, near-instantly, and Whisper uses it too.
+- **DESIGNED VOICE (TRIAL):** about 3 GB. Then say **"design my voice"**. An open-source model (Qwen3-TTS, Apache-2.0) creates a brand-new voice from a written description. By default that's a calm, dry, mature British man with a measured, polite manner, and you can describe your own. It's an original voice: descriptions that name a real person or a film character are refused. After that, the all-local voice speaks in it. "Use the normal voice" removes it.
+
+Nothing is downloaded until you press the buttons.
 
 ### Cost
 

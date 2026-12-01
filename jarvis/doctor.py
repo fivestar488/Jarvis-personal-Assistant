@@ -255,6 +255,19 @@ def _check_disk():
     return WARN, "Disk space", f"only {free:.1f} GB free", "Free up some space: speech and offline models need a few GB."
 
 
+def _check_gpu():
+    from . import gpu
+    card = gpu.info()
+    if not card:
+        return OK, "Graphics card", "no NVIDIA card (fine: the laptop set of offline models is used)", ""
+    pulls, need_pack = gpu.missing()
+    if not pulls and not need_pack:
+        return OK, "Graphics card", f"{card['name']}, {card['vram_gb']} GB: offline models and GPU speech set up", ""
+    todo = ([f"models {', '.join(pulls)}"] if pulls else []) + (["the GPU speech pack"] if need_pack else [])
+    return WARN, "Graphics card", f"{card['name']}, {card['vram_gb']} GB: could use {' and '.join(todo)} (optional)", (
+        "Press the buttons below to download them (a few GB), then restart Jarvis.")
+
+
 def _check_autostart():
     from . import autostart, supervisor
     restart = "restarts by itself after a crash" if supervisor.enabled() else "crash restart is off (JARVIS_AUTO_RESTART)"
@@ -285,7 +298,7 @@ def run(inside_jarvis=False):
         return results  # without the components or settings, the rest can't be checked
     checks = [_check_internet, _check_claude, _check_voice, _check_speakers, _check_microphone, _check_camera,
               _check_google, _check_spotify, _check_telegram, _check_offline, _check_tailscale, _check_disk,
-              _check_errors, _check_autostart]
+              _check_errors, _check_autostart, _check_gpu]
     for check in checks:
         try:
             results.append(check())

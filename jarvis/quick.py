@@ -379,6 +379,39 @@ def _wave5(t):
         from . import tools
         return tools.run("start_with_windows", {"on": not m.group(1)})[0] if "start_with_windows" in tools.TOOLS else None
 
+    m = re.fullmatch(r"(?:learn|remember|scan|register) my face|(?:turn )?presence (?:mode )?(on|off)|"
+                     r"(?:turn )?(on|off) presence(?: mode)?|forget my face|presence status|"
+                     r"(?:lock|lock the pc) when i (?:walk|go) away", t)
+    if m:
+        from . import tools
+        if "learn" in t or "remember" in t or "scan" in t or "register" in t:
+            action = "learn"
+        elif "forget" in t:
+            action = "forget"
+        elif "status" in t:
+            action = "status"
+        else:
+            action = "off" if "off" in t else "on"
+        return tools.run("presence", {"action": action})[0] if "presence" in tools.TOOLS else None
+
+    m = re.fullmatch(r"(show|hide|turn on|turn off|stop) (?:the |live )?(?:object )?labels?(?: on the desk)?|"
+                     r"(?:label|scan) (?:things|objects|what you see)(?: on the desk)?", t)
+    if m:
+        from . import hologram
+        on = not (m.group(1) or "").startswith(("hide", "turn off", "stop"))
+        if not hologram._send({"action": "labels", "on": on}):
+            return "The labels need the HUD open."
+        return ("Labels on, sir: they show on the holodesk. Pinch one to put a close-up on the desk." if on
+                else "Labels off.")
+
+    m = re.fullmatch(r"design (?:my|your|a|an)(?: new| original)? voice(?: (?:that is|thats|as|with|:)? ?(.{8,}))?", t)
+    if m:
+        from . import tools
+        return tools.run("designed_voice", {"action": "design", "description": (m.group(1) or "").strip()})[0]
+    if re.fullmatch(r"(?:remove|delete) (?:the |my )?designed voice|use (?:the |your )?normal voice", t):
+        from . import tools
+        return tools.run("designed_voice", {"action": "remove"})[0]
+
     # trigger phrases and the routine spotter
     if re.fullmatch(r"(?:edit|open|change) (?:my |the )?triggers?(?: file| phrases?)?|add a trigger(?: phrase)?", t):
         return triggers.trigger_phrases("edit")

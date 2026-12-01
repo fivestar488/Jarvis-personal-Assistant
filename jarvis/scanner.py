@@ -141,7 +141,8 @@ def _ask_local(jpeg, question):
     from . import local_brain
 
     def ask(prompt, tokens):
-        body = {"model": config.LOCAL_VISION_MODEL, "stream": False, "keep_alive": "10m",
+        from . import gpu
+        body = {"model": config.LOCAL_VISION_MODEL, "stream": False, "keep_alive": gpu.VISION_KEEP if gpu.info() else "10m",
                 "options": {"num_predict": tokens, "temperature": 0.2},
                 "messages": [{"role": "user", "content": prompt, "images": [base64.b64encode(jpeg).decode()]}]}
         req = urllib.request.Request(config.OLLAMA_URL.rstrip("/") + "/api/chat", json.dumps(body).encode(),

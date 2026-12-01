@@ -19,7 +19,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import (briefing, mcp_client, vocab, captions, cliphistory, commute, config, deskcards, devices, email_watch, feeds, filesearch, focus,
+from . import (briefing, mcp_client, vocab, presence, captions, cliphistory, commute, config, deskcards, devices, email_watch, feeds, filesearch, focus,
                google_tools, hologram, journal, media, meetings, memory_tidy, minutes, network, notify, packages,
                perimeter, screen_agent, security, spend, spotter, standing, standup, subscriptions, suggestions,
                telegram_bot, tools, triggers, undo, vitals, wakeword, watchers, wrap)
@@ -35,6 +35,13 @@ RESET_PHRASES = {"reset", "new conversation", "start over", "new session"}
 async def lifespan(_app):
     global loop, brain
     loop = asyncio.get_running_loop()
+    try:  # an NVIDIA graphics card: use the best offline models that fit in its memory (see gpu.py)
+        from . import gpu
+        picked = await asyncio.to_thread(gpu.apply)
+        if picked:
+            print(f"  Graphics card: {picked['gpu']['name']} ({picked['gpu']['vram_gb']} GB). Using: {picked['chosen'] or 'defaults'}")
+    except Exception as e:
+        print(f"  Couldn't check the graphics card: {e}")
     tools.ui = HudInterface()
     brain = Brain(mode="hud", on_status=lambda s: from_thread(broadcast({"type": "status", "text": s})))
     tools.start_reminders()
@@ -49,7 +56,7 @@ async def lifespan(_app):
     if captions.strip_on():
         captions.start_strip()
     for job in (vitals, perimeter, filesearch, journal, wrap, cliphistory, focus, standing, wakeword, packages,
-                subscriptions, commute, media, spotter, mcp_client, vocab):
+                subscriptions, commute, media, spotter, mcp_client, vocab, presence):
         try:
             job.start()
         except Exception as e:
@@ -514,6 +521,20 @@ async def transcribe(key: str, request: Request):
     return {"text": text}
 
 
+@app.post("/api/turn")
+async def turn(key: str, request: Request):
+    """Has the speaker finished, or just paused? (Smart Turn: see smart_turn.py.) The HUD sends the phrase so far
+    as 16 kHz PCM after a short pause. available=false means use the fixed pause instead."""
+    check_key(key)
+    pcm = await request.body()
+    if len(pcm) > 16000 * 2 * 30:
+        raise HTTPException(413)
+    from . import smart_turn
+    p = await asyncio.to_thread(smart_turn.probability, pcm) if pcm else (smart_turn.ready() and None)
+    usable = smart_turn.enabled() and not smart_turn._state["failed"]  # (false: off, or the model couldn't load)
+    return {"available": p is not None, "usable": usable, "complete": p is not None and p >= 0.5, "p": p}
+
+
 @app.post("/api/holo/expand")
 async def holo_expand(key: str, request: Request):
     """The parts of a topic for the hologram's 'expand' step. Body: {"path": ["jet engine", "turbine"]}."""
@@ -642,7 +663,7 @@ async def websocket(ws: WebSocket, key: str = ""):
     await ws.send_json({"type": "hello", "id": client_id, "user": config.USER_NAME, "wake_words": config.WAKE_WORDS,
                         "hotkey": config.HOTKEY, "activation": config.ACTIVATION_PHRASES, "clap_to_wake": config.CLAP_TO_WAKE,
                         "activation_song": bool(config.activation_song_file()),
-                        "local_voice": local_voice_on()})
+                        "local_voice": local_voice_on(), "presence": presence.enabled()})
     if minutes.active():  # a meeting is being minuted: this screen joins in
         await ws.send_json({"type": "meeting", "on": True})
     asyncio.create_task(send_greeting(ws))
@@ -687,6 +708,14 @@ async def websocket(ws: WebSocket, key: str = ""):
             elif event.get("type") == "holo_state":  # what the HUD's hologram is showing (for "expand the turbine")
                 hologram.state.update(open=bool(event.get("open")), kind=str(event.get("kind", "")),
                                       subject=str(event.get("subject", "")))
+            elif event.get("type") == "camera_busy" and client_kinds.get(client_id) == "local":  # hand tracking on/off
+                presence.set_hud_camera(bool(event.get("busy")))
+            elif event.get("type") == "face_frame" and client_kinds.get(client_id) == "local":  # presence, via the HUD
+                try:
+                    jpeg = base64.b64decode(str(event.get("jpeg", ""))[:400000])
+                except ValueError:
+                    jpeg = b""
+                await asyncio.to_thread(presence.hud_frame, jpeg)
             elif event.get("type") == "rotate_key" and client_kinds.get(client_id) == "local":  # NEW KEY button
                 result = await asyncio.to_thread(rotate_key)
                 await ws.send_json({"type": "status", "text": result})

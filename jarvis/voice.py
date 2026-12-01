@@ -148,7 +148,9 @@ def _kokoro():
     if not _local["checked"]:
         _local["checked"] = True
         engine = os.getenv("JARVIS_LOCAL_VOICE_ENGINE", "auto").lower()  # auto, kokoro or windows
-        if engine == "kokoro" or (engine == "auto" and (os.cpu_count() or 0) >= 8):  # a laptop CPU can't keep up
+        from . import gpu
+        fast_pc = (os.cpu_count() or 0) >= 8 or gpu.cuda_voice_ready()  # a laptop CPU can't keep up; a GPU can
+        if engine == "kokoro" or (engine == "auto" and fast_pc):
             threading.Thread(target=_check_kokoro, daemon=True, name="kokoro-check").start()
         else:
             _local["status"] = "skipped"
@@ -163,7 +165,12 @@ def _check_kokoro():
             _local["status"] = "missing"
             return
         import time
-        k = Kokoro(model, voices)
+        import onnxruntime as ort
+        if "CUDAExecutionProvider" in ort.get_available_providers():  # on the graphics card: near-instant
+            k = Kokoro.from_session(ort.InferenceSession(model, providers=["CUDAExecutionProvider", "CPUExecutionProvider"]),
+                                    voices)
+        else:
+            k = Kokoro(model, voices)
         t = time.time()
         samples, rate = k.create("Good evening, sir.", voice=config.LOCAL_VOICE_NAME, speed=1.0, lang="en-gb")
         fast = (time.time() - t) < 0.8 * len(samples) / rate
@@ -230,6 +237,11 @@ def local_tts(text, rate_pct=0):
     if not text:
         return b""
     with _local_lock:  # one at a time: neither engine likes being used from two threads at once
+        from . import designed_voice  # an original voice designed from a description (GPU only, trial)
+        if designed_voice.usable():
+            audio = designed_voice.speak(text)
+            if audio:
+                return audio
         k = _kokoro()
         if k:
             samples, rate = k.create(text, voice=config.LOCAL_VOICE_NAME, speed=1 + rate_pct / 100, lang="en-gb")
@@ -247,6 +259,14 @@ def whisper(name=None):
     with _whisper_lock:
         if name not in _whisper:
             from faster_whisper import WhisperModel
+            from . import gpu
+            if gpu.cuda_speech_ready():  # an NVIDIA card with the GPU speech pack: much faster, so bigger models
+                try:
+                    _whisper[name] = WhisperModel(name, device="cuda", compute_type="float16")
+                    return _whisper[name]
+                except Exception as e:
+                    from . import log
+                    log.quiet(e)
             _whisper[name] = WhisperModel(name, device="cpu", compute_type="int8")
     return _whisper[name]
 
@@ -263,6 +283,11 @@ def _hotwords():
 def warm_whisper():
     """Load the HUD's model and run it once, so your first command isn't the slow one."""
     import numpy as np
+    try:  # and the end-of-sentence model (smart_turn.py) loads in the background
+        from . import smart_turn
+        smart_turn.ready()
+    except Exception:
+        pass
     if _use_moonshine():
         try:
             _moonshine_text(np.zeros(16000, np.float32))

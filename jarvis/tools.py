@@ -98,7 +98,8 @@ ACTS = {"type_text", "press_keys", "write_file", "open_url", "open_path", "open_
         "calendar_create_event", "add_watcher", "remove_watcher", "standing_orders", "set_reminder", "do_on_screen",
         "set_personality", "stop_security_mode", "start_security_mode", "desk_scanner_mode", "set_listening_paused",
         "run_protocol", "new_phone_key", "spotify_add_to_playlist", "meeting_mode", "play_youtube", "block_time",
-        "daily_note", "save_note", "tell_me_when", "trip"}
+        "daily_note", "save_note", "tell_me_when", "trip", "presence", "start_with_windows",
+        "designed_voice"}
 turn = {"read": None}
 
 
@@ -734,7 +735,8 @@ from . import (boards, cliphistory, commute, credit, dailynote, desktop, filesea
                google_tools, hologram, journal, meals, memory_tidy, minutes, modes, packages, perimeter, personality,
                planner, pointer, protocols, routines, scanner, security, spend, spotify_tools, standing,
                subscriptions, tour, trips, tutor, undo, vitals, wakeword, watchers, wrap,
-               autostart, deskcards, mcp_client, media, screen_agent, spotter, standup, triggers)  # (importing them registers their tools)
+               autostart, deskcards, designed_voice, mcp_client, media, presence, screen_agent, spotter, standup,
+               triggers)  # (importing them registers their tools)
 
 
 def _load_local_extensions():

@@ -1151,6 +1151,7 @@ const Holo = (() => {
     }
     // On the normal HUD (or the desk's PIN / CLEAR / DRAW buttons): press buttons, or open a panel as a hologram
     const target = hit?.closest?.("button, a, input, [data-say]");
+    if (!target && labels.on) { const b = labelAt(x, y); if (b) { cropToDesk(b); beep(1000, 0.04); return; } }
     if (target) { target.click(); beep(1000, 0.04); return; }
     const panel = panelAt(hit);
     if (panel) openPanel(panel);
@@ -1237,6 +1238,7 @@ const Holo = (() => {
       if (!hand.landmarker) {
         const vision = await import(`${MP}/vision_bundle.mjs`);
         const files = await vision.FilesetResolver.forVisionTasks(`${MP}/wasm`);
+        hand.vision = vision; hand.files = files;  // (the live labels' object detector reuses these)
         const make = (delegate) => vision.HandLandmarker.createFromOptions(files, {
           baseOptions: { modelAssetPath: HAND_MODEL, delegate }, runningMode: "VIDEO", numHands: 2,
           // 0.7 to find a new hand keeps "ghost hands" in a busy room away; 0.5 to keep one lets a fast, blurry hand
@@ -1248,6 +1250,7 @@ const Holo = (() => {
       if (hand.cancelled) return;  // turned off while loading
       el.cam.classList.remove("loading");
       hand.on = true;
+      send({ type: "camera_busy", busy: true });  // presence (jarvis/presence.py) waits for the camera
       updateGestureButton();
       scheduleDetect();
       if (!hand.drawing) { hand.drawing = true; requestAnimationFrame(drawCursors); }
@@ -1264,6 +1267,7 @@ const Holo = (() => {
   function stopHands() {
     hand.cancelled = hand.starting;
     hand.on = false;
+    send({ type: "camera_busy", busy: false });
     hand.stream?.getTracks().forEach((t) => t.stop());
     hand.stream = null;
     if (el) {
@@ -1300,9 +1304,149 @@ const Holo = (() => {
     let res;
     try { res = hand.landmarker.detectForVideo(trackingFrame(v), now); } catch { return; }
     if (res.landmarks?.length) hand.lastSeen = now;
+    coach(v, res.landmarks || [], now);
+    presenceFrame(v, now);
+    detectLabels(v, now);
     track(res.landmarks || [], now);
     drawCam(res.landmarks || []);
     drawDeskHands(res.landmarks || []);
+  }
+
+  // ---- live labels on the holodesk ("show labels"): everyday objects in the camera view get a label ----
+  // Google's MediaPipe object detector (Apache-2.0, ~4.6 MB, runs in the browser like the hand tracker) looks at
+  // the camera about 2-3 times a second while the holodesk is on. People aren't labelled. Pinch a label (or click
+  // it) to drop a close-up of that thing onto the desk as a glass card. Off by default; "hide labels" stops it.
+  const OBJECT_MODEL = "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/latest/efficientdet_lite0.tflite";
+  const labels = { on: store.get("jarvis-labels") === "on", detector: null, loading: false, at: 0, boxes: [], cv: null, ctx: null };
+  function labelsCanvas() {
+    if (labels.cv) return labels.cv;
+    labels.cv = document.createElement("canvas");
+    labels.cv.id = "desk-labels";
+    document.body.appendChild(labels.cv);
+    labels.ctx = labels.cv.getContext("2d");
+    const size = () => {
+      const r = devicePixelRatio || 1;
+      labels.cv.width = innerWidth * r; labels.cv.height = innerHeight * r;
+      labels.ctx.setTransform(r, 0, 0, r, 0, 0);
+    };
+    addEventListener("resize", size); size();
+    return labels.cv;
+  }
+  async function loadDetector() {
+    if (labels.detector || labels.loading || !hand.vision) return;
+    labels.loading = true;
+    const make = (delegate) => hand.vision.ObjectDetector.createFromOptions(hand.files, {
+      baseOptions: { modelAssetPath: OBJECT_MODEL, delegate }, runningMode: "VIDEO", maxResults: 8, scoreThreshold: 0.42 });
+    // On the CPU: at 2-3 looks a second it's light, and it leaves the graphics chip to the hand tracker
+    try { labels.detector = await make("CPU"); }
+    catch (e) { addActivity(`Live labels couldn't start: ${e.message || e}`, true); labels.on = false; }
+    labels.loading = false;
+  }
+  function setLabels(on) {
+    labels.on = on;
+    store.set("jarvis-labels", on ? "on" : "off");
+    if (!on) { labels.boxes = []; labels.ctx?.clearRect(0, 0, innerWidth, innerHeight); }
+    document.body.classList.toggle("labels-on", on);
+    beep(on ? 990 : 520, 0.05);
+  }
+  function detectLabels(v, now) {
+    if (!labels.on || !document.body.classList.contains("holodesk") || lowPowerOn()) return;
+    if (!labels.detector) { loadDetector(); return; }
+    if (now - labels.at < 380) return;
+    labels.at = now;
+    const frame = v, fw = v.videoWidth, fh = v.videoHeight;  // (only 2-3 times a second, so the full frame is fine)
+    let res;
+    try { res = labels.detector.detectForVideo(frame, now); labels.err = null; } catch (e) { labels.err = String(e.message || e); return; }
+    labels.boxes = (res.detections || []).filter((d) => d.categories[0].categoryName !== "person").slice(0, 6).map((d) => {
+      const b = d.boundingBox, c = d.categories[0];
+      // camera pixels -> mirrored 0-1 -> screen (same mapping as the hands)
+      const p1 = toScreen({ x: 1 - (b.originX + b.width) / fw, y: b.originY / fh });
+      const p2 = toScreen({ x: 1 - b.originX / fw, y: (b.originY + b.height) / fh });
+      return { x: p1.x, y: p1.y, w: p2.x - p1.x, h: p2.y - p1.y, name: c.categoryName, score: c.score,
+               src: { x: b.originX / fw, y: b.originY / fh, w: b.width / fw, h: b.height / fh } };
+    });
+    drawLabels();
+  }
+  function drawLabels() {
+    labelsCanvas();
+    const ctx = labels.ctx;
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    ctx.lineWidth = 2; ctx.strokeStyle = "rgba(255, 255, 255, 0.9)"; ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
+    ctx.shadowColor = "rgba(0, 0, 0, 0.6)"; ctx.shadowBlur = 4;
+    ctx.font = "600 11px Rajdhani, Orbitron, sans-serif";
+    for (const b of labels.boxes) {
+      const k = Math.min(18, b.w / 4, b.h / 4);  // corner brackets, like a target lock
+      ctx.beginPath();
+      for (const [x, y, dx, dy] of [[b.x, b.y, 1, 1], [b.x + b.w, b.y, -1, 1], [b.x, b.y + b.h, 1, -1], [b.x + b.w, b.y + b.h, -1, -1]]) {
+        ctx.moveTo(x + dx * k, y); ctx.lineTo(x, y); ctx.lineTo(x, y + dy * k);
+      }
+      ctx.stroke();
+      ctx.fillText(`${b.name.toUpperCase()}  ${Math.round(b.score * 100)}%`, b.x + 4, Math.max(12, b.y - 6));
+    }
+    ctx.shadowBlur = 0;
+  }
+  document.body.classList.toggle("labels-on", labels.on);
+  // A click on a label (anywhere that isn't a button, a card, a hologram or the bars) drops it on the desk
+  addEventListener("click", (e) => {
+    if (!labels.on || !document.body.classList.contains("holodesk")) return;
+    if (e.target.closest?.("button, a, input, textarea, .holo-img, #holo, .console, .topbar, .modal")) return;
+    const b = labelAt(e.clientX, e.clientY);
+    if (b) cropToDesk(b);
+  });
+  function labelAt(x, y) {
+    return labels.boxes.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) || null;
+  }
+  // A close-up of a labelled thing, as a glass card on the desk (from the camera picture, so nothing leaves the PC)
+  function cropToDesk(b) {
+    const v = el.video, W = v.videoWidth, H = v.videoHeight;
+    if (!W) return;
+    const pad = 0.15, sx = Math.max(0, (b.src.x - b.src.w * pad) * W), sy = Math.max(0, (b.src.y - b.src.h * pad) * H);
+    const sw = Math.min(W - sx, b.src.w * (1 + 2 * pad) * W), sh = Math.min(H - sy, b.src.h * (1 + 2 * pad) * H);
+    const c = Object.assign(document.createElement("canvas"), { width: Math.round(sw), height: Math.round(sh) });
+    const g = c.getContext("2d");
+    g.translate(c.width, 0); g.scale(-1, 1);  // mirrored, like the camera view
+    g.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    showImages([{ src: c.toDataURL("image/jpeg", 0.9), title: b.name, credit: "camera" }], false, { x: b.x + b.w / 2, y: b.y + b.h / 2 });
+  }
+
+  // ---- presence: while hand tracking has the webcam, Jarvis's presence check gets a small picture every 2 s ----
+  let presenceOn = false, presenceAt = 0, presenceCv = null;
+  function presenceFrame(v, now) {
+    if (!presenceOn || now - presenceAt < 2000 || !isMainScreen()) return;
+    presenceAt = now;
+    presenceCv ||= Object.assign(document.createElement("canvas"), { width: 320, height: 240 });
+    presenceCv.getContext("2d").drawImage(v, 0, 0, 320, 240);
+    send({ type: "face_frame", jpeg: presenceCv.toDataURL("image/jpeg", 0.7).split(",")[1] });
+  }
+
+  // ---- camera coaching: tracking works best in good light with your hands 40-80 cm away ----
+  // Every few seconds Jarvis checks how bright the camera picture is and how big your hands look, and if it's
+  // consistently too dark, or your hands are too near or too far, says so once (then not again for a while).
+  const coachState = { at: 0, dark: 0, small: 0, big: 0, said: {}, cv: null };
+  function coach(v, landmarks, now) {
+    if (now - coachState.at < 3000) return;
+    coachState.at = now;
+    try {
+      coachState.cv ||= Object.assign(document.createElement("canvas"), { width: 32, height: 18 });
+      const c = coachState.cv.getContext("2d", { willReadFrequently: true });
+      c.drawImage(v, 0, 0, 32, 18);
+      const d = c.getImageData(0, 0, 32, 18).data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+      coachState.dark = sum / (d.length / 4) < 55 ? coachState.dark + 1 : 0;
+    } catch {}
+    const sizes = landmarks.map((lm) => Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y));
+    const size = sizes.length ? Math.max(...sizes) : null;
+    coachState.small = size !== null && size < 0.09 ? coachState.small + 1 : size === null ? coachState.small : 0;
+    coachState.big = size !== null && size > 0.36 ? coachState.big + 1 : size === null ? coachState.big : 0;
+    const say = (key, text) => {
+      if (now - (coachState.said[key] || -1e9) < 120000) return;
+      coachState.said[key] = now;
+      deskToast(text, true);
+    };
+    if (coachState.dark >= 3) say("dark", "A BIT DARK FOR HAND TRACKING: LIGHT YOUR FACE AND HANDS FROM THE FRONT");
+    else if (coachState.small >= 3) say("small", "COME A LITTLE CLOSER TO THE CAMERA");
+    else if (coachState.big >= 3) say("big", "SIT BACK A LITTLE FROM THE CAMERA");
   }
 
   // The tracker only needs a small picture (it shrinks it to about 200 pixels inside anyway). On the holodesk the
@@ -2210,12 +2354,14 @@ const Holo = (() => {
     shortcut.fistSince = 0;
     return false;
   }
-  function deskToast(text) {
+  function deskToast(text, long) {
     let t = document.getElementById("desk-toast");
     if (!t) { t = document.createElement("div"); t.id = "desk-toast"; document.body.appendChild(t); }
     t.textContent = text;
+    t.classList.toggle("long", !!long);
     t.classList.remove("show"); void t.offsetWidth; t.classList.add("show");
-    flash(); beep(1180, 0.05);
+    if (!long) flash();
+    beep(1180, 0.05);
   }
 
   // ================= HOLODESK: your webcam fills the screen and the glass floats over you =================
@@ -2289,6 +2435,8 @@ const Holo = (() => {
       case "image": showImages(ev.images || [], ev.replace !== false); break;
       case "image_close": closeImages(); break;
       case "ink_mode": setInk(ev.on !== false); break;
+      case "presence": presenceOn = !!ev.on; break;
+      case "labels": setLabels(ev.on !== false); break;
       case "ink_pin": if (!pinInk(ev.text)) { if (ev.text) textNote(ev.text); } break;
       case "ink_clear": clearInk(); setInk(false); break;
       case "note_text": textNote(ev.text || ""); break;
@@ -2316,5 +2464,6 @@ const Holo = (() => {
   }
 
   // (showHands draws a given pose: used by the demo tour and the README screenshots, which have no real hands)
-  return { handle, onClap, wantsClaps: () => isOpen || hand.on, isOpen: () => isOpen, showHands: drawDeskHands };
+  return { handle, onClap, wantsClaps: () => isOpen || hand.on, isOpen: () => isOpen, showHands: drawDeskHands,
+           labelsStatus: () => ({ on: labels.on, loading: labels.loading, ready: !!labels.detector, found: labels.boxes.map((b) => b.name), err: labels.err || null }) };
 })();
