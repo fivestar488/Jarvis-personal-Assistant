@@ -680,7 +680,7 @@ function handle(ev) {
       break;
     case "local_voice":  // "all local voice on/off": listen with Whisper on the PC instead of the browser's service
       if (ev.on) useLocalEars();
-      else if (SR) { engine = "browser"; store.set("jarvis-stt", "browser"); }
+      // (local voice off: listening stays on the PC, the default, since it works offline too)
       break;
     case "latency": {  // how long from the request to Jarvis's first word
       if (ev.origin !== myId) break;
@@ -815,7 +815,11 @@ $("#deny").onclick = () => answerConfirm(false);
 // (the browser records you and Whisper transcribes it on the PC). If the browser's fails, we switch for good.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const canRecord = !!navigator.mediaDevices?.getUserMedia && window.isSecureContext;
-let engine = store.get("jarvis-stt") === "local" || !SR ? "local" : "browser";
+// Jarvis's own listening (Moonshine or Whisper on the PC, with Smart Turn) is the default: it works offline, nothing
+// goes to an online speech service, and it doesn't break on PCs where Edge's service is blocked. The browser's own
+// recognition is the backup: used if this page can't record (no HTTPS), or if the PC's recognition keeps failing.
+let engine = canRecord ? "local" : SR ? "browser" : "local";
+let localFailures = 0;
 const canListen = window.isSecureContext && (!!SR || canRecord);
 let rec = null, followUpUntil = 0;
 
@@ -935,7 +939,16 @@ class LocalRecognition {
     const result = fetch(`/api/transcribe?key=${encodeURIComponent(KEY)}`, { method: "POST", body: pcm.buffer })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`error ${r.status}`))))
       .then((r) => { speechReady = true; return r; })
-      .catch((e) => { addActivity(`Couldn't transcribe that (${e.message}). Is Jarvis still running?`, true); return { text: "" }; });
+      .then((r) => { localFailures = 0; return r; })
+      .catch((e) => {
+        addActivity(`Couldn't transcribe that (${e.message}). Is Jarvis still running?`, true);
+        // twice in a row: fall back to the browser's online recognition for the rest of this session
+        if (++localFailures >= 2 && SR && engine === "local") {
+          engine = "browser";
+          addActivity("Switched to the browser's speech recognition for now.", true);
+        }
+        return { text: "" };
+      });
     // Deliver phrases in the order you said them, even if a short one finishes transcribing first.
     this.queue = this.queue.then(() => result).then(({ text }) => {
       this.pending--;

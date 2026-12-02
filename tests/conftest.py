@@ -7,6 +7,15 @@ from pathlib import Path
 
 _TMP = tempfile.mkdtemp(prefix="jarvis-tests-")
 os.environ["JARVIS_DATA_DIR"] = _TMP
+
+
+def _remove_temp_folder():  # the temporary data folder goes when the tests finish
+    import shutil
+    shutil.rmtree(_TMP, ignore_errors=True)
+
+
+import atexit  # noqa: E402
+atexit.register(_remove_temp_folder)
 os.environ.setdefault("JARVIS_REDACT", "on")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

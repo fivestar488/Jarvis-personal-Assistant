@@ -102,6 +102,18 @@ You'll need a Claude API key. Get one at https://console.anthropic.com/settings/
 
 ## What it can do
 
+### How ready each part is
+
+Jarvis is young and moves fast, so here's an honest guide to what's proven and what's new.
+
+| | What it covers |
+|---|---|
+| ✅ **Stable** (used every day) | Voice and the HUD, Claude with tools, Gmail and Calendar, reminders and timers, notes and memory, routines, the phone app and notifications, Telegram, holograms, approvals and the safety guards, spend tracking and the daily budget, the setup doctor and SETUP screen, free instant answers |
+| 🧪 **Beta** (works, newer, may have rough edges) | The holodesk and hand gestures, air notes, realistic hands, live labels, music in any app, "do it on screen", MCP plug-ins, standups, the routine spotter, trigger phrases, on-PC listening (Moonshine, Smart Turn), the all-local voice, presence, start with Windows and crash restart, tool search |
+| ⚗️ **Experimental** (built, only tested with simulated hardware so far) | Everything in "With an NVIDIA graphics card": the graphics-card planner, the GPU speech pack, offline vision on the GPU, and the designed voice |
+
+If something in Beta or Experimental misbehaves, the setup doctor ("check my setup") and `data/errors.log` are the place to start.
+
 ### Talking to Jarvis
 
 **Voice and the HUD buttons**
@@ -437,10 +449,7 @@ What it does **not** protect against: someone who can already use your Windows a
 
 Say **"all local voice on"** (or set `JARVIS_LOCAL_VOICE=on` in `.env`). Jarvis then speaks with a voice made on your PC, and the HUD listens with Whisper on your PC, so **no audio goes to Microsoft**. Even with this off, Jarvis falls back to the local voice by itself if Microsoft's speech service can't be reached.
 
-- **On a fast PC (8+ CPU threads)** it can use **Kokoro**, a natural British voice. This is optional:
-  1. Run `pip install kokoro-onnx`.
-  2. Download `kokoro-v1.0.int8.onnx` and `voices-v1.0.bin` from https://github.com/thewh1teagle/kokoro-onnx/releases (the **model-files-v1.0** release).
-  3. Put both files in `%LOCALAPPDATA%\JarvisVoice`.
+- **On a fast PC (8+ CPU threads, or an NVIDIA graphics card)** it can use **Kokoro**, a natural British voice. Press **SETUP → Voice → GET NATURAL VOICE** and it's downloaded for you (about 120 MB). (By hand: `pip install kokoro-onnx`, then put `kokoro-v1.0.int8.onnx` and `voices-v1.0.bin` from the **model-files-v1.0** release at https://github.com/thewh1teagle/kokoro-onnx/releases in `%LOCALAPPDATA%\JarvisVoice`.)
 - Otherwise it uses the voice built into Windows.
 - `JARVIS_LOCAL_VOICE_ENGINE=kokoro`, `windows` or `auto` picks the engine.
 - `JARVIS_LOCAL_VOICE_NAME=bm_fable` picks the Kokoro voice (or `bm_george`, `bm_lewis`, `bm_daniel`).
@@ -517,7 +526,7 @@ Free instant answers work in every mode, with or without credit. They cover the 
   - Anything wrong comes with a plain-English fix.
 - **Jarvis restarted by himself, or keeps crashing?** The watchdog writes what went wrong to `data/crash.log`. Send its last few lines along when asking for help.
 - **Mic not working?** Double-click **`fix-mic.bat`**. It checks Windows' microphone privacy settings, the internet connection to the speech service, whether Edge has blocked the mic for Jarvis, and whether a microphone is plugged in. It fixes what it can and tells you how to fix the rest.
-- **Edge's speech recognition fails:** the HUD normally uses Edge's built-in speech recognition. If that isn't available on a PC (Edge's online speech service blocked, or a browser like Opera), Jarvis switches to **his own** automatically. The browser records you, and Whisper turns it into text on the PC. The first time, this downloads about 75 MB, and each command then takes a second or two longer to send. If he mishears you, set `JARVIS_HUD_WHISPER_MODEL=base.en` in `.env`.
+- **How Jarvis hears you:** by default the HUD records you and **his own** speech recognition turns it into text on the PC (Moonshine, with Whisper as backup, and Smart Turn to tell when you've finished). It works offline and nothing goes to an online speech service. The first time, the models download (about 30-75 MB). If it fails twice in a row, the HUD switches to the browser's own online recognition for the rest of that session. If he mishears you, set `JARVIS_STT_ENGINE=whisper` and `JARVIS_HUD_WHISPER_MODEL=base.en` in `.env`.
 - **Google stops working after about a week:** while your Google app is in "Testing", Google signs Jarvis out about once a week (every 7 days). Run `jarvis.bat --connect-google` again, or sign in from **SETUP**.
 - **"Port already in use":** Jarvis is probably already running (check the taskbar). If not, another app uses the port: set `JARVIS_PORT=8766` in `.env`.
 - **Jarvis seems stuck or won't restart:** Jarvis keeps running in its console window until you close it. Close that window (or end the leftover Python process in Task Manager), then run `jarvis.bat` again.

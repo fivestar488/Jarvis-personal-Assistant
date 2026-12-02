@@ -181,6 +181,48 @@ def _check_kokoro():
         _local["status"] = "missing"
 
 
+KOKORO_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
+_kokoro_job = {"state": None}
+
+
+def install_kokoro():
+    """SETUP's 'GET NATURAL VOICE' button: installs kokoro-onnx and downloads its two model files (~120 MB) into
+    the JarvisVoice folder in local app data, in the background. Returns a message for the HUD."""
+    import subprocess
+    import sys
+    import urllib.request
+    if _kokoro_job["state"] == "running":
+        return "Already downloading the natural voice, sir."
+
+    def run():
+        try:
+            subprocess.run([sys.executable, "-m", "pip", "install", "kokoro-onnx"], check=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            os.makedirs(KOKORO_DIR, exist_ok=True)
+            for name in KOKORO_FILES:
+                path = os.path.join(KOKORO_DIR, name)
+                if os.path.exists(path):
+                    continue
+                req = urllib.request.Request(KOKORO_URL + name, headers={"User-Agent": "JARVIS-desktop-assistant/1.0 (open-source personal assistant)"})
+                with urllib.request.urlopen(req, timeout=600) as r, open(path + ".part", "wb") as f:
+                    while chunk := r.read(1 << 20):
+                        f.write(chunk)
+                os.replace(path + ".part", path)
+            _local.update(checked=False, fast=False, kokoro=None)
+            _local.pop("status", None)
+            _kokoro_job["state"] = "done"
+        except Exception as e:
+            _kokoro_job["state"] = f"failed: {e}"
+            from . import log
+            log.quiet(e)
+    _kokoro_job["state"] = "running"
+    threading.Thread(target=run, daemon=True, name="kokoro-install").start()
+    fast = (os.cpu_count() or 0) >= 8
+    return ("Downloading the natural British voice (about 120 MB). When it's done, say 'all local voice on'." if fast else
+            "Downloading the natural British voice (about 120 MB). Note: this PC's processor is too slow for it, so I'll "
+            "keep the Windows voice here; it's used on a faster PC or one with an NVIDIA card.")
+
+
 def kokoro_status():
     """For the setup doctor: 'fast', 'slow' (this PC can't keep up), 'missing', or 'checking'."""
     _kokoro()

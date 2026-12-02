@@ -49,7 +49,8 @@ ACTIONS = {
     "Spotify": [{"id": "spotify_id", "label": "SAVE", "input": "text", "placeholder": "Spotify Client ID"},
                 {"id": "spotify_connect", "label": "SIGN IN"}],
     "Telegram": [{"id": "telegram_token", "label": "SAVE", "input": "password", "placeholder": "Bot token from @BotFather"}],
-    "Voice": [{"id": "local_voice_on", "label": "ALL-LOCAL VOICE"}, {"id": "local_voice_off", "label": "ONLINE VOICE"}],
+    "Voice": [{"id": "local_voice_on", "label": "ALL-LOCAL VOICE"}, {"id": "local_voice_off", "label": "ONLINE VOICE"},
+              {"id": "kokoro_get", "label": "GET NATURAL VOICE"}],
     "Graphics card": [{"id": "gpu_models", "label": "DOWNLOAD MODELS"}, {"id": "gpu_pack", "label": "GPU SPEECH PACK"},
                       {"id": "designed_voice", "label": "DESIGNED VOICE (TRIAL)"}],
     "Start with Windows": [{"id": "autostart_on", "label": "START WITH WINDOWS"}, {"id": "autostart_off", "label": "DON'T"}],
@@ -135,6 +136,9 @@ def act(action, value=""):
             return "That doesn't look like a Claude API key (it starts with sk-ant-)."
         env_set("ANTHROPIC_API_KEY", value)
         return "Saved. Restart Jarvis to use the new key."
+    if action == "kokoro_get":
+        from . import voice
+        return voice.install_kokoro()
     if action == "designed_voice":
         from . import designed_voice, gpu
         if not gpu.info():
