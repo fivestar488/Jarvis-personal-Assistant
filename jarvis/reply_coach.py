@@ -19,8 +19,7 @@ SHORT: <a brief, polite reply, 1 to 2 sentences>
 WARM: <a friendly, personal reply, 2 to 4 sentences>
 FIRM: <a clear, polite reply that holds a boundary or says no where that fits, 2 to 4 sentences>
 
-Write the drafts in his voice (first person, natural, no "As an AI"), signed off with just "{first}" where a \
-sign-off fits. Don't promise anything he hasn't said he'll do; use [brackets] for details he must fill in.{note}
+Write the drafts in his voice (first person, natural, no "As an AI"), {signoff}. Don't promise anything he hasn't said he'll do; use [brackets] for details he must fill in.{note}
 
 <message>
 {message}
@@ -43,11 +42,13 @@ def reply_options(message_id="", message_text="", his_note=""):
         message_text = google_tools.gmail_read(message_id)
     if not (message_text or "").strip():
         return "I need the email's message id or the message text."
-    first = (config.OWNER_NAME or "").split()[0] if config.OWNER_NAME else ""
+    first = config.OWNER_NAME.split()[0] if config.OWNER_NAME != "the user" else ""
     note = f"\nHe said how to reply: {his_note.strip()}. Follow that in all three drafts." if his_note.strip() else ""
     r = anthropic.Anthropic().messages.create(
         model=config.HELPER_MODEL, max_tokens=4000,
-        messages=[{"role": "user", "content": PROMPT.format(owner=config.OWNER_NAME, first=first, note=note,
+        messages=[{"role": "user", "content": PROMPT.format(owner=config.OWNER_NAME, note=note,
+                                                          signoff=f'signed off with just "{first}" where a sign-off fits'
+                                                          if first else "with no name in any sign-off",
                                                           message=message_text[:12000])}])
     spend.record(r.model or config.HELPER_MODEL, r.usage, "reply options")
     text = "".join(b.text for b in r.content if b.type == "text").strip()

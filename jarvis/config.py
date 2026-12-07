@@ -19,7 +19,7 @@ NETWORK_CHECK_SECONDS = 5  # how often Jarvis checks whether the phone link chan
 EMAIL_WATCH = os.getenv("JARVIS_EMAIL_WATCH", "on").lower() != "off"
 EMAIL_WATCH_MINUTES = float(os.getenv("JARVIS_EMAIL_WATCH_MINUTES", "5"))
 SPOTIFY_CLIENT_ID = os.getenv("JARVIS_SPOTIFY_CLIENT_ID", "")
-OWNER_NAME = os.getenv("JARVIS_OWNER", "Jake Young")
+OWNER_NAME = (os.getenv("JARVIS_OWNER") or "").strip() or "the user"  # your name, asked by setup.bat
 USER_NAME = os.getenv("JARVIS_USER_NAME", "sir")  # how Jarvis addresses you
 THINKING_PHRASE = os.getenv("JARVIS_THINKING_PHRASE", "Thinking...")
 MODEL = os.getenv("JARVIS_MODEL", "claude-opus-5-5")

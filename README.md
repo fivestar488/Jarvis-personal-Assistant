@@ -11,6 +11,8 @@ An Iron Man-style AI assistant for Windows, powered by Claude. You talk to it, g
 
 It's built on the same pipeline as the best Jarvis projects on GitHub: **wake word → speech-to-text → Claude with tools → neural voice**.
 
+**How it was built:** I'm not a professional developer. Jarvis was built with [Claude Code](https://claude.com/claude-code): I described what I wanted, tested each feature on my own PC and reported what broke, and Claude Code wrote and fixed the code, the tests and this README. Claude (through the API) is also Jarvis's brain.
+
 **Highlights**
 - 🎙️ Voice: say "Jarvis, ..." hands-free, interrupt him mid-sentence, or clap and say "Wake up, daddy's home". Edge's speech recognition is used, with local Whisper when it isn't available.
 - 🛠️ 50+ tools: apps, files, PowerShell (with an approval pop-up), screenshots and webcam vision, web search, reminders and long-term memory.

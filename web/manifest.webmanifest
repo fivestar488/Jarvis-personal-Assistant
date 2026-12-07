@@ -2,7 +2,7 @@
   "id": "/",
   "name": "J.A.R.V.I.S.",
   "short_name": "JARVIS",
-  "description": "Jake Young's personal AI assistant",
+  "description": "A personal AI assistant",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
