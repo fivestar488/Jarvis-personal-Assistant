@@ -133,6 +133,16 @@ def answer(text):
         if t in (name, f"run {name}", f"start {name}", f"do {name}", f"{name} please"):
             return routines.run_routine(name)
 
+    # A "show me where" lesson is running: "next" / "done" moves on, "stop" ends it (jarvis/teach.py)
+    from . import teach
+    if teach.active():
+        if re.fullmatch(r"(ok |okay |right |alright )?(next|next step|done|done it|did it|i did it|ive done it|"
+                        r"got it|whats next|then what|ok next|continue|go on)", t):
+            return teach.teach_next()
+        if re.fullmatch(r"(stop|end|cancel|quit)( the| this)?( lesson| teaching| showing me)?|thats enough|"
+                        r"never mind|nevermind", t):
+            return teach.teach_stop()
+
     # "Got it" for a repeating reminder (if none is repeating, let Claude reply normally)
     if re.fullmatch(r"(ok |okay |alright )?(got it|i got it|done|its done|i did it|stop reminding me|thanks i got it)", t):
         from . import tools

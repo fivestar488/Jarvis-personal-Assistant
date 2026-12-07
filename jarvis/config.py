@@ -27,6 +27,10 @@ MODEL = os.getenv("JARVIS_MODEL", "claude-opus-5-5")
 EFFORT = os.getenv("JARVIS_EFFORT", "low")
 # Background jobs (sorting new emails) always use the cheapest model, whatever MODEL is set to.
 HELPER_MODEL = os.getenv("JARVIS_HELPER_MODEL") or "claude-haiku-5-5"
+# Automatic step-up (jarvis/model_pick.py): when MODEL is Haiku, hard requests ("plan my week", "compare these",
+# "think harder") use this smarter model for that one request. JARVIS_STEP_UP=off to always stay on MODEL.
+STEP_UP_MODEL = os.getenv("JARVIS_STEP_UP_MODEL") or "claude-sonnet-5-5"
+STEP_UP = (os.getenv("JARVIS_STEP_UP") or "on").strip().lower() not in ("off", "0", "no", "false")
 # Free mode with a model on this PC through Ollama (see jarvis/local_brain.py):
 #   claude = always Claude; local = always the local model; auto = Claude, or the local model when Claude can't answer
 BRAIN = (os.getenv("JARVIS_BRAIN") or "claude").strip().lower()

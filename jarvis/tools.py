@@ -59,7 +59,7 @@ CORE_TOOLS = {"get_datetime", "open_application", "close_application", "open_url
               "get_weather", "get_headlines", "take_screenshot", "whats_this", "calendar_events", "gmail_search",
               "gmail_read", "gmail_draft", "remember", "save_note", "read_notes", "show_image", "show_hologram",
               "hologram_control", "spotify_play", "spotify_control", "type_text", "press_keys", "run_powershell",
-              "find_files", "open_path", "system_status", "daily_note", "run_routine", "put_on_desk"}
+              "find_files", "open_path", "system_status", "daily_note", "run_routine", "put_on_desk", "reply_options"}
 TOOL_SEARCH = {"type": "tool_search_tool_bm25_20251119", "name": "tool_search_tool_bm25"}
 
 
@@ -92,7 +92,8 @@ READS_OUTSIDE = {
     "ask_my_files": "your files", "calendar_events": "calendar invites", "get_headlines": "news headlines",
     "packages": "shipping emails", "subscriptions": "receipt emails", "put_on_desk": "the screen",
     "scan_desk": "a scanned page", "situation_report": "emails", "standup": "window titles",
-    "activity_journal": "window titles", "web": "a web page"}
+    "activity_journal": "window titles", "web": "a web page", "reply_options": "a message from someone else",
+    "show_me_where": "the screen"}
 ACTS = {"type_text", "press_keys", "write_file", "open_url", "open_path", "open_application", "set_clipboard",
         "save_routine", "delete_routine", "run_routine", "remember", "forget", "gmail_draft", "gmail_mark_read",
         "calendar_create_event", "add_watcher", "remove_watcher", "standing_orders", "set_reminder", "do_on_screen",
@@ -736,7 +737,7 @@ from . import (boards, cliphistory, commute, credit, dailynote, desktop, filesea
                planner, pointer, protocols, routines, scanner, security, spend, spotify_tools, standing,
                subscriptions, tour, trips, tutor, undo, vitals, wakeword, watchers, wrap,
                autostart, deskcards, designed_voice, mcp_client, media, presence, screen_agent, spotter, standup,
-               triggers)  # (importing them registers their tools)
+               triggers, reply_coach, teach)  # (importing them registers their tools)
 
 
 def _load_local_extensions():

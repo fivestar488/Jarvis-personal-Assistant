@@ -65,6 +65,49 @@ def _run():
         strip.geometry(f"{w}x{h}+{root.winfo_screenwidth() - w - 14}+10")
         strip.deiconify()
 
+    # The pointer ring for "show me where" (jarvis/teach.py): a ring around one spot, with a short label
+    ring = tk.Toplevel(root)
+    ring.overrideredirect(True)
+    ring.attributes("-topmost", True)
+    ring.configure(bg=key)
+    ring.attributes("-transparentcolor", key)
+    R = 46
+    ring_canvas = tk.Canvas(ring, width=2 * R + 8, height=2 * R + 8, bg=key, highlightthickness=0)
+    ring_canvas.create_oval(4, 4, 2 * R + 4, 2 * R + 4, outline="#00e5ff", width=5)
+    ring_canvas.create_oval(14, 14, 2 * R - 6, 2 * R - 6, outline="#ffffff", width=2)
+    ring_canvas.pack()
+    ring_label = tk.Label(ring, text="", fg="#e9f7ff", bg="#0b1622", font=("Segoe UI", 12, "bold"), padx=10, pady=4,
+                          wraplength=360, justify="center")
+    ring_label.pack()
+    ring.withdraw()
+    ring.update_idletasks()
+    _make_click_through(ring)
+    ring_hide = {"id": None}
+
+    def show_ring(x, y, shot_width, label, seconds):
+        if ring_hide["id"]:
+            root.after_cancel(ring_hide["id"])
+            ring_hide["id"] = None
+        if x is None:
+            ring.withdraw()
+            return
+        # screenshots are in real pixels; this window may be in scaled ones (125% display scaling etc.)
+        f = root.winfo_screenwidth() / shot_width if shot_width else 1.0
+        x, y = round(x * f), round(y * f)
+        ring_label.config(text=label)
+        ring_label.pack_forget()
+        ch = ring_canvas.winfo_reqheight()
+        below = y + ch // 2 + 60 < root.winfo_screenheight()  # near the bottom (taskbar): label goes above
+        if label:
+            ring_label.pack(after=ring_canvas) if below else ring_label.pack(before=ring_canvas)
+        ring.update_idletasks()
+        lh = ring_label.winfo_reqheight() if label else 0
+        w = max(ring_canvas.winfo_reqwidth(), ring_label.winfo_reqwidth() if label else 0)
+        top = y - ch // 2 if below else y - ch // 2 - lh
+        ring.geometry(f"{w}x{ch + lh}+{x - w // 2}+{top}")
+        ring.deiconify()
+        ring_hide["id"] = root.after(int(seconds * 1000), ring.withdraw)
+
     def place():
         root.update_idletasks()
         w, h = max(line.winfo_reqwidth(), status.winfo_reqwidth()), line.winfo_reqheight() + status.winfo_reqheight()
@@ -81,6 +124,9 @@ def _run():
                     return
                 if kind == "strip":  # (text, colour) for the status strip
                     show_strip(*text)
+                    continue
+                if kind == "ring":  # (x, y, screenshot width, label) for the pointer ring; x None hides it
+                    show_ring(*text, seconds)
                     continue
                 target = line if kind == "line" else status
                 target.config(text=text)
@@ -143,6 +189,13 @@ def set_enabled(on):
     elif _thread and _thread.is_alive():
         _queue.put(("line", "", 0)) if strip_on() else _queue.put(("quit", "", 0))
     return "Captions on." if on else "Captions off."
+
+
+def ring(x, y, shot_width, label="", seconds=60):
+    """Ring one spot on the screen (real-pixel coordinates from a screenshot shot_width wide), with a label.
+    Clicks go straight through it. ring(None, None, 0) hides it."""
+    _ensure()
+    _queue.put(("ring", (x, y, shot_width, label), seconds))
 
 
 # ---------- the status strip ----------

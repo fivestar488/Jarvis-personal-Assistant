@@ -189,6 +189,11 @@ If something in Beta or Experimental misbehaves, the setup doctor ("check my set
 - Jarvis looks at the screen and works out the clicks. Before every click or keystroke the mouse moves to the spot and the approval pop-up asks you; "no" stops the task.
 - It's capped at 15 rounds and about 40 cents per task. It won't type passwords or card numbers, pay for anything, or send messages.
 
+**Show me where**
+- "Where do I turn on dark mode?", "show me how to add a printer", "teach me how to make a chart in Excel".
+- Jarvis looks at the screen and draws a ring around the right spot, with a short label ("Click here", "Type: ..."). He never clicks or types anything himself: you do each step, then say "next" and he looks again. Say "stop" to end the lesson.
+- It runs on the cheap model, so a lesson usually costs well under a cent. Each lesson is capped at 12 rounds and about 25 cents.
+
 **Music and video**
 - **Music in any app:** "what's playing", "skip forward 30 seconds", "go back 10 seconds" and "rewind a minute" work for Spotify, YouTube in a browser, VLC and more. A small now-playing strip in the top bar has play, pause and skip buttons. It's free, with no AI involved.
 - **Spotify:** "play my liked songs", "play Arctic Monkeys", "like this song" (see [Spotify](#spotify)).
@@ -198,6 +203,7 @@ If something in Beta or Experimental misbehaves, the setup doctor ("check my set
 ### Email, calendar and your day
 
 - **Gmail and Calendar:** "What's on my calendar today?", "Any important emails?", "Draft a reply to Sarah saying I'll be late", "Give me my morning briefing" (see [Gmail & Calendar](#gmail--calendar)).
+- **Read the room before replying:** "reply to Sarah's email" (or a message you paste or read out). Before drafting, Jarvis tells you in one line what the sender really wants, how urgent it is and anything touchy. Then he offers three drafts, short, warm and firm. The one you pick is saved as a Gmail draft. Nothing is sent without you.
 - **The HUD's day panels:** a **live news ticker**, a **weather radar** with a 4-day forecast, and your **agenda** for today and tomorrow (once Google Calendar is connected). The ticker mixes 12 outlets so no single viewpoint dominates: Reuters, AP, BBC, DW, PBS NewsHour, Euronews and The Hill, plus Ars Technica, The Verge, TechCrunch, Wired and MIT Technology Review for tech. Opinion pieces and live blogs are left out.
 - **Meeting briefs:** 10 minutes before each calendar event, Jarvis tells you on the PC and your phone what it is, who's coming, where it is, and anything in its notes. With credit available, he also mentions a related email if one is clearly about it. Change the timing with `JARVIS_MEETING_BRIEF_MINUTES` (`0` = off).
 - **Meeting mode:** "start meeting" and Jarvis notes everything he hears, with times. "Meeting summary" gives a recap so far. "End meeting" gives a summary with action items, adds it to your notes and sends it to your phone. "Jarvis, ..." commands still work during the meeting.
@@ -288,8 +294,8 @@ Turn on **GESTURE** at the bottom of the HUD (or say "turn on hand control"), th
   - Pinch a picture to carry it. A quick pinch spotlights it.
   - Pinch with both hands to stretch it, or fling it to throw it away.
 - **The bin:** drop a picture or hologram on the bin to throw it away. Tap the bin (or say "bring it back") to restore the last thing you binned.
-- **Air notes:** say "draw mode" (or press **DRAW** on the desk).
-  - Point one finger, with the others curled, to draw glowing ink. The mouse draws too.
+- **Air notes:** on the holodesk, point one finger (the others curled) and hold it for a moment: your fingertip draws glowing ink. It works with your other hand in view too.
+  - "Draw mode" (or the **DRAW** button) starts the ink sooner and lets the mouse draw as well, on any screen.
   - "Pin this" turns the drawing into a glass card that stays on the desk. It's saved on the PC with a line in today's daily note.
   - "Pin a note saying call the bank" writes the words on a card. "Clear the drawing" wipes the ink.
 - **Put it on the desk:**
@@ -586,6 +592,7 @@ Jarvis can use any **MCP server** (the standard plug-in format used by Claude De
 - `JARVIS_OWNER` / `JARVIS_USER_NAME`: who he works for, and what he calls you ("sir", "Jake"...).
 - `JARVIS_EFFORT`: `low` is fastest; `medium` or `high` gives smarter, slower answers.
 - `JARVIS_MODEL`: the brain. `claude-haiku-5-5` is cheapest, `claude-sonnet-5-5` sits in the middle, and `claude-opus-5-5` is the most capable.
+- **Automatic step-up:** when `JARVIS_MODEL` is Haiku, a request that clearly needs real thinking ("plan my week", "compare these two laptops", "help me decide...", a long pasted text, or "think harder") uses `claude-sonnet-5-5` for that one request. The HUD shows "Thinking harder...". It's decided with free rules, not an extra AI call, and it stops once today's spend passes 60% of the daily budget. Turn it off with `JARVIS_STEP_UP=off`, or pick the smarter model with `JARVIS_STEP_UP_MODEL`.
 - `JARVIS_DAILY_BUDGET`, `JARVIS_HELPER_MODEL`, `JARVIS_IDLE_RESET_MINUTES`: cost controls (see [Cost](#cost)).
 - `JARVIS_VOICE`, `JARVIS_VOICE_RATE`, `JARVIS_VOICE_PITCH`: his voice, speed and depth.
 - `JARVIS_LOCAL_VOICE`, `JARVIS_LOCAL_VOICE_ENGINE`, `JARVIS_LOCAL_VOICE_NAME`: the all-local voice (see [All-local voice](#all-local-voice)).

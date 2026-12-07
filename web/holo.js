@@ -1584,6 +1584,10 @@ const Holo = (() => {
 
     const a = slots[0], b = slots[1];
 
+    // Drawing comes first: the pointing hand draws even when the other hand is in view too
+    const drawer = [a, b].find((h) => h && h.m.pointing && !h.pinch) || a;
+    if (drawer && inkHand(drawer, now)) { setHover(null); return; }
+
     // Two hands
     if (a && b) {
       const size = (a.m.size + b.m.size) / 2;
@@ -1630,7 +1634,7 @@ const Holo = (() => {
     hand.history = [];
     if (!a) { setHover(null); if (ink.cur) penUp(); return; }
     const onDesk = document.body.classList.contains("holodesk");
-    if (inkHand(a, now) || (onDesk && poseShortcuts(a, now))) { setHover(null); return; }
+    if (onDesk && poseShortcuts(a, now)) { setHover(null); return; }
 
     // One hand: hover, pinch to tap, pinch and drag to rotate, flick to dismiss
     const hit = document.elementFromPoint(a.cx, a.cy);
@@ -2322,16 +2326,21 @@ const Holo = (() => {
   // ---------- hands: drawing with a pointed finger, and pose shortcuts for music ----------
   // Returns true while the hand is drawing (so it doesn't also press or drag things).
   function inkHand(a, now) {
-    if (!ink.on) return false;
+    // Draw mode, or anywhere on the holodesk: point one finger (others curled) to draw. On the holodesk without
+    // draw mode the finger has to be held a little longer first, so an ordinary quick point doesn't leave a mark.
+    const auto = !ink.on && document.body.classList.contains("holodesk");
+    if (!ink.on && !auto) return false;
     const pointing = a.m.pointing && !a.pinch;
     if (!pointing) { ink.held = 0; if (ink.cur) penUp(); return false; }
+    if (auto && !ink.cv) { inkLayer(); }
+    if (auto && !ink.cur && !ink.strokes.length) ink.color = inkColor();
     const p = toScreen(a.m.tip);
     const dt = clamp((now - (ink.t || now - 33)) / 1000, 0.008, 0.1);
     ink.t = now;
     ink.fx = euro(ink.fx, p.x, dt, 1.0, 0.004);
     ink.fy = euro(ink.fy, p.y, dt, 1.0, 0.004);
     ink.held ||= now;
-    if (now - ink.held < 180) return true;  // a moment's hold before the pen touches down: no stray first dot
+    if (now - ink.held < (auto ? 350 : 180)) return true;  // a moment's hold before the pen touches down
     if (!ink.cur) penDown(ink.fx.x, ink.fy.x);
     else penMove(ink.fx.x, ink.fy.x);
     return true;
