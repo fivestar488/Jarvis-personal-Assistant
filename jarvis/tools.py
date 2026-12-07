@@ -93,7 +93,7 @@ READS_OUTSIDE = {
     "packages": "shipping emails", "subscriptions": "receipt emails", "put_on_desk": "the screen",
     "scan_desk": "a scanned page", "situation_report": "emails", "standup": "window titles",
     "activity_journal": "window titles", "web": "a web page", "reply_options": "a message from someone else",
-    "show_me_where": "the screen"}
+    "show_me_where": "the screen", "teach_next": "the screen"}
 ACTS = {"type_text", "press_keys", "write_file", "open_url", "open_path", "open_application", "set_clipboard",
         "save_routine", "delete_routine", "run_routine", "remember", "forget", "gmail_draft", "gmail_mark_read",
         "calendar_create_event", "add_watcher", "remove_watcher", "standing_orders", "set_reminder", "do_on_screen",

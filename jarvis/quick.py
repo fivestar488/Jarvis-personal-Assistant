@@ -108,6 +108,16 @@ def _target_date(name, today):
     return target if target >= today else target.replace(year=today.year + 1)
 
 
+def _music_playing():
+    """Is music or a video playing right now (so a bare "next" means the next song)?"""
+    try:
+        from . import media
+        np = media.now_playing()
+        return bool(np and np.get("status") == "playing")
+    except Exception:
+        return False
+
+
 def answer(text):
     """The free answer to `text`, or None to let Claude handle it."""
     # "Capture: call the bank" -> today's daily note, word for word (before cleaning, so capitals and length survive)
@@ -136,8 +146,9 @@ def answer(text):
     # A "show me where" lesson is running: "next" / "done" moves on, "stop" ends it (jarvis/teach.py)
     from . import teach
     if teach.active():
+        bare_next = t in ("next", "ok next", "okay next")
         if re.fullmatch(r"(ok |okay |right |alright )?(next|next step|done|done it|did it|i did it|ive done it|"
-                        r"got it|whats next|then what|ok next|continue|go on)", t):
+                        r"got it|whats next|then what|ok next|continue|go on)", t) and not (bare_next and _music_playing()):
             return teach.teach_next()
         if re.fullmatch(r"(stop|end|cancel|quit)( the| this)?( lesson| teaching| showing me)?|thats enough|"
                         r"never mind|nevermind", t):

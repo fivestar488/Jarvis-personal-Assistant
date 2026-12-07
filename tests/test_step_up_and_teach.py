@@ -44,6 +44,7 @@ def test_lesson_voice_commands(monkeypatch):
     monkeypatch.setattr(teach, "active", lambda: True)
     monkeypatch.setattr(teach, "teach_next", lambda note="": calls.append("next") or "next step")
     monkeypatch.setattr(teach, "teach_stop", lambda: calls.append("stop") or "stopped")
+    monkeypatch.setattr(quick, "_music_playing", lambda: False)
     assert quick.answer("next") == "next step"
     assert quick.answer("ok done") == "next step"
     assert quick.answer("stop the lesson") == "stopped"
@@ -58,3 +59,32 @@ def test_no_lesson_means_next_is_not_captured(monkeypatch):
 def test_reply_options_needs_a_message(monkeypatch):
     monkeypatch.setattr(spend, "over_budget", lambda: False)
     assert "message id or the message text" in reply_coach.reply_options()
+
+
+def test_failed_api_call_ends_the_lesson(monkeypatch):
+    import anthropic
+    from PIL import Image
+
+    class Broken:
+        class messages:
+            @staticmethod
+            def create(**kw):
+                raise anthropic.APIConnectionError(request=None)
+    monkeypatch.setattr(anthropic, "Anthropic", lambda: Broken())
+    monkeypatch.setattr(teach, "session", {"messages": [], "system": "", "img": Image.new("RGB", (10, 10)), "scale": 1,
+                                           "rounds": 0, "spent": 0.0, "pending": [], "step": None, "at": 0})
+    assert "lost my connection" in teach._advance([{"type": "text", "text": "x"}])
+    assert teach.session is None
+
+
+def test_bare_next_skips_music_while_playing(monkeypatch):
+    monkeypatch.setattr(teach, "active", lambda: True)
+    monkeypatch.setattr(teach, "teach_next", lambda note="": "lesson")
+    monkeypatch.setattr(quick, "_music_playing", lambda: True)
+    assert quick.answer("next") != "lesson"
+    assert quick.answer("done") == "lesson"
+
+
+def test_lesson_screen_reads_count_as_outside_text():
+    from jarvis import tools
+    assert "teach_next" in tools.READS_OUTSIDE and "show_me_where" in tools.READS_OUTSIDE

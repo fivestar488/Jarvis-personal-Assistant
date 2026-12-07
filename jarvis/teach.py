@@ -16,7 +16,8 @@ from .tools import S, tool
 
 MAX_ROUNDS = 12
 MAX_USD = 0.25
-FORGET_AFTER = 15 * 60
+FORGET_AFTER = 15 * 60   # a lesson is forgotten after this long without a step
+VOICE_WINDOW = 3 * 60    # bare 'next' / 'done' / 'stop' go to the lesson only this soon after the last step
 LOOKING = {"screenshot", "zoom", "cursor_position", "wait"}
 
 SYSTEM = ("You are J.A.R.V.I.S. teaching {owner} how to do something on his Windows PC. You NEVER operate the "
@@ -84,10 +85,11 @@ def _end(text):
     global session
     from . import captions
     session = None
-    try:
-        captions.ring(None, None, 0)
-    except Exception:
-        pass
+    if captions._thread and captions._thread.is_alive():  # don't start the overlay just to hide nothing
+        try:
+            captions.ring(None, None, 0)
+        except Exception:
+            pass
     return text
 
 
@@ -104,8 +106,11 @@ def _advance(results=None):
         if s["spent"] > MAX_USD:
             return _end("I'll stop the lesson there, sir; it was getting expensive.")
         s["rounds"] += 1
-        r = client.messages.create(model=config.HELPER_MODEL, max_tokens=4096, system=s["system"],
-                                   tools=[{"type": "computer_toolset_20260801"}], messages=s["messages"])
+        try:
+            r = client.messages.create(model=config.HELPER_MODEL, max_tokens=4096, system=s["system"],
+                                       tools=[{"type": "computer_toolset_20260801"}], messages=s["messages"])
+        except anthropic.APIError:  # the history now ends half-way, so it can't be resumed: start over next time
+            return _end("I lost my connection partway through the lesson, sir. Ask me again when you're ready.")
         spend.record(r.model or config.HELPER_MODEL, r.usage, "show me where")
         s["spent"] += spend.cost(r.model or config.HELPER_MODEL, r.usage)
         s["messages"].append({"role": "assistant", "content": r.content})
@@ -178,4 +183,5 @@ def teach_stop():
 
 
 def active():
-    return bool(session) and time.monotonic() - session["at"] < FORGET_AFTER
+    """A lesson step was shown recently, so a bare 'next' / 'stop' is meant for it."""
+    return bool(session) and time.monotonic() - session["at"] < VOICE_WINDOW

@@ -1585,8 +1585,10 @@ const Holo = (() => {
     const a = slots[0], b = slots[1];
 
     // Drawing comes first: the pointing hand draws even when the other hand is in view too
+    // (not while a hand is carrying a picture, so letting go of it is never missed)
+    const carrying = (a && a.pinchStart?.grab) || (b && b.pinchStart?.grab);
     const drawer = [a, b].find((h) => h && h.m.pointing && !h.pinch) || a;
-    if (drawer && inkHand(drawer, now)) { setHover(null); return; }
+    if (!carrying && drawer && inkHand(drawer, now)) { setHover(null); return; }
 
     // Two hands
     if (a && b) {
@@ -2329,18 +2331,21 @@ const Holo = (() => {
     // Draw mode, or anywhere on the holodesk: point one finger (others curled) to draw. On the holodesk without
     // draw mode the finger has to be held a little longer first, so an ordinary quick point doesn't leave a mark.
     const auto = !ink.on && document.body.classList.contains("holodesk");
-    if (!ink.on && !auto) return false;
+    if (!ink.on && !auto) { ink.held = 0; if (ink.cur) penUp(); return false; }  // left the holodesk mid-stroke
     const pointing = a.m.pointing && !a.pinch;
     if (!pointing) { ink.held = 0; if (ink.cur) penUp(); return false; }
     if (auto && !ink.cv) { inkLayer(); }
     if (auto && !ink.cur && !ink.strokes.length) ink.color = inkColor();
     const p = toScreen(a.m.tip);
+    // On the holodesk without draw mode, pointing at a picture or card is hovering, not drawing
+    if (auto && !ink.cur && imageAt(p.x, p.y)) { ink.held = 0; return false; }
     const dt = clamp((now - (ink.t || now - 33)) / 1000, 0.008, 0.1);
     ink.t = now;
     ink.fx = euro(ink.fx, p.x, dt, 1.0, 0.004);
     ink.fy = euro(ink.fy, p.y, dt, 1.0, 0.004);
     ink.held ||= now;
-    if (now - ink.held < (auto ? 350 : 180)) return true;  // a moment's hold before the pen touches down
+    // a moment's hold before the pen touches down; on the holodesk, hovering and gestures carry on meanwhile
+    if (now - ink.held < (auto ? 350 : 180)) return !auto;
     if (!ink.cur) penDown(ink.fx.x, ink.fy.x);
     else penMove(ink.fx.x, ink.fy.x);
     return true;
