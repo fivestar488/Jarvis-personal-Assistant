@@ -113,7 +113,8 @@ def mark_read(source):
 
 
 def _guard(name, args):
-    if turn["read"] and name in ACTS:
+    # show_image with a link loads that address on every screen, which could carry data out to the link's owner
+    if turn["read"] and (name in ACTS or (name == "show_image" and (args or {}).get("url"))):
         shown = ", ".join(f"{k}={str(v)[:120]!r}" for k, v in (args or {}).items())
         if not confirm(f"After reading {turn['read']}, Jarvis wants to: {name.replace('_', ' ')}({shown}). "
                        "That text came from outside, so check it's what you asked for. Allow?"):
@@ -737,7 +738,7 @@ from . import (boards, cliphistory, commute, credit, dailynote, desktop, filesea
                planner, pointer, protocols, routines, scanner, security, spend, spotify_tools, standing,
                subscriptions, tour, trips, tutor, undo, vitals, wakeword, watchers, wrap,
                autostart, deskcards, designed_voice, mcp_client, media, presence, screen_agent, spotter, standup,
-               triggers, reply_coach, teach)  # (importing them registers their tools)
+               triggers, reply_coach, teach, diary)  # (importing them registers their tools)
 
 
 def _load_local_extensions():

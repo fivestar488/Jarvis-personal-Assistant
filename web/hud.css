@@ -1052,3 +1052,6 @@ body.private-hide::after { content: "AWAITING AUTHORISED USER"; position: fixed;
 /* live labels on the holodesk (holo.js): white target-lock brackets on everyday objects */
 #desk-labels { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 79; pointer-events: none; display: none; }
 body.holodesk.labels-on #desk-labels { display: block; }
+
+/* what each reply cost (JARVIS_SHOW_COST) */
+.msg .msg-cost { margin-top: 4px; font-size: 10px; letter-spacing: .06em; color: var(--muted); opacity: .8; }

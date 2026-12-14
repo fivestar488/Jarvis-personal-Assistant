@@ -15,7 +15,7 @@ LOG_FILE = DATA_DIR / "history.log"
 
 PORT = int(os.getenv("JARVIS_PORT", "8765"))
 HOTKEY = os.getenv("JARVIS_HOTKEY", "ctrl+alt+j")  # summons the HUD and starts listening, from any app
-NETWORK_CHECK_SECONDS = 5  # how often Jarvis checks whether the phone link changed (new Wi-Fi etc.)
+NETWORK_CHECK_SECONDS = 30  # how often Jarvis checks whether the phone link changed (new Wi-Fi etc.)
 EMAIL_WATCH = os.getenv("JARVIS_EMAIL_WATCH", "on").lower() != "off"
 EMAIL_WATCH_MINUTES = float(os.getenv("JARVIS_EMAIL_WATCH_MINUTES", "5"))
 SPOTIFY_CLIENT_ID = os.getenv("JARVIS_SPOTIFY_CLIENT_ID", "")
@@ -31,6 +31,10 @@ HELPER_MODEL = os.getenv("JARVIS_HELPER_MODEL") or "claude-haiku-5-5"
 # "think harder") use this smarter model for that one request. JARVIS_STEP_UP=off to always stay on MODEL.
 STEP_UP_MODEL = os.getenv("JARVIS_STEP_UP_MODEL") or "claude-sonnet-5-5"
 STEP_UP = (os.getenv("JARVIS_STEP_UP") or "on").strip().lower() not in ("off", "0", "no", "false")
+# A small "$0.0012 · 85% cached · haiku" line under each reply in the HUD. JARVIS_SHOW_COST=off hides it.
+SHOW_COST = (os.getenv("JARVIS_SHOW_COST") or "on").strip().lower() not in ("off", "0", "no", "false")
+# Nightly diary (jarvis/diary.py): a few lines about yesterday in the daily note. JARVIS_DIARY=off turns it off.
+DIARY = (os.getenv("JARVIS_DIARY") or "on").strip().lower() not in ("off", "0", "no", "false")
 # Free mode with a model on this PC through Ollama (see jarvis/local_brain.py):
 #   claude = always Claude; local = always the local model; auto = Claude, or the local model when Claude can't answer
 BRAIN = (os.getenv("JARVIS_BRAIN") or "claude").strip().lower()

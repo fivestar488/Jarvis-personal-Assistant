@@ -72,6 +72,11 @@ def record(model, usage, source):
         day["usd"] += usd
         day["calls"] += 1
         day["by"][source] = day["by"].get(source, 0.0) + usd
+        if source == "chat":  # how much of the input came from the prompt cache (the doctor watches this)
+            read = getattr(usage, "cache_read_input_tokens", 0) or 0
+            day["chat_in"] = day.get("chat_in", 0) + (getattr(usage, "input_tokens", 0) or 0) + read + \
+                (getattr(usage, "cache_creation_input_tokens", 0) or 0)
+            day["chat_cached"] = day.get("chat_cached", 0) + read
         level = 0
         if config.DAILY_BUDGET:
             level = 2 if day["usd"] >= config.DAILY_BUDGET else 1 if day["usd"] >= 0.8 * config.DAILY_BUDGET else 0
@@ -98,6 +103,15 @@ def _warn(level, total):
             "switch to my cheapest model and pause the email watch"
         notify.alert("API budget", f"Today's ${budget:.2f} API budget is used up. I'll {plan} until midnight, "
                                    "but I'll still answer you.", level="warning")
+
+
+def cache_rate(days=3):
+    """(share of chat input served from the cache over the last few days, number of chat calls), or (None, n)."""
+    data = _load()
+    recent = [data[k] for k in sorted(data)[-days:]]
+    total = sum(d.get("chat_in", 0) for d in recent)
+    calls = sum(d.get("calls", 0) for d in recent if d.get("chat_in"))
+    return (sum(d.get("chat_cached", 0) for d in recent) / total if total else None), calls
 
 
 def today():

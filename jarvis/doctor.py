@@ -289,6 +289,20 @@ def _check_errors():
         f"{log.FILE} - send that file's last few lines along when asking for help.")
 
 
+def _check_cache():
+    """Prompt caching: most of each request (the instructions and tool list) should come from the cache, at a tenth
+    of the price. If it hardly ever does, the bill is several times what it should be."""
+    from . import spend
+    rate, calls = spend.cache_rate()
+    if rate is None or calls < 10:
+        return OK, "Cost savings", "not enough recent use to measure prompt caching yet", ""
+    if rate >= 0.3:
+        return OK, "Cost savings", f"{rate:.0%} of what Jarvis sends comes from the cache (cheaper)", ""
+    return WARN, "Cost savings", f"only {rate:.0%} of what Jarvis sends comes from the cache, so replies cost more", (
+        "Usually this means long gaps between requests (the cache lasts 5 minutes) or settings that change every "
+        "request. It's not broken, just pricier; ask Claude Code to look at prompt caching in jarvis/brain.py.")
+
+
 def run(inside_jarvis=False):
     """All the checks, in order: [(status, name, what we found, how to fix it)]."""
     results = []
@@ -298,7 +312,7 @@ def run(inside_jarvis=False):
         return results  # without the components or settings, the rest can't be checked
     checks = [_check_internet, _check_claude, _check_voice, _check_speakers, _check_microphone, _check_camera,
               _check_google, _check_spotify, _check_telegram, _check_offline, _check_tailscale, _check_disk,
-              _check_errors, _check_autostart, _check_gpu]
+              _check_errors, _check_autostart, _check_gpu, _check_cache]
     for check in checks:
         try:
             results.append(check())

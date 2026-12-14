@@ -227,6 +227,7 @@ If something in Beta or Experimental misbehaves, the setup doctor ("check my set
 
 **Notes, journal, standups and wrap-ups**
 - **Daily notes:** "capture: call the bank about the card" adds a timestamped line to today's Markdown file in `Documents\Jarvis Daily Notes`, ready for Obsidian. "Ask my files" finds them too. "What's in today's note?" reads it back.
+- **Nightly diary:** each night Jarvis writes a few lines about your day (what you worked on, what was decided, what's still open) at the end of that day's note. The next morning's greeting mentions anything left open ("Still open from yesterday: ..."). Ask "what did I decide last week?" and he reads the diary back. It costs about one cheap AI call a day, and none on days with nothing to write. `JARVIS_DIARY=off` turns it off.
 - **"What was I doing?":** an opt-in journal ("start my journal"). Once a minute it notes the app and window title you're in, on your PC only. "What was I working on Tuesday afternoon?" turns it into a summary.
 - **Standups and recaps:** "give me my standup" writes Yesterday / Today / Blockers from your journal, calendar and daily note, and copies it to the clipboard.
   - "What did I get done today?" gives a short recap.
@@ -448,7 +449,7 @@ Jarvis can control your PC, so it's built to keep that power in your hands. The 
 
 **What Jarvis will do without asking**
 - Risky actions open an **Authorization Required** pop-up: running commands, sending emails, overwriting files, closing apps, deleting events, shutting down, and every click or keystroke in "do it on screen". Many actions can be undone for 10 minutes.
-- **Prompt-injection guard:** text from outside is treated as data, never instructions. On top of that, once Jarvis has read anything from outside during a request (an email, a web page, a file, the screen, a calendar invite), every action that changes something needs your approval, with the reason shown. This is enforced in the code, not just asked of the AI.
+- **Prompt-injection guard:** text from outside is treated as data, never instructions. On top of that, once Jarvis has read anything from outside during a request (an email, a web page, a file, the screen, a calendar invite), every action that changes something needs your approval, with the reason shown. This is enforced in the code, not just asked of the AI. Because that text stays in the conversation, the approvals stay on for the rest of the conversation too, until you say "new session" or Jarvis starts fresh after an hour idle.
 - **Secrets stay hidden:** card numbers, passwords, API keys and tokens are blanked out before anything from your files, clipboard or emails is sent to the AI, and before anything is saved to memory or the conversation log. What you say to Jarvis directly is sent as you said it. Turn it off with `JARVIS_REDACT=off`.
 
 What it does **not** protect against: someone who can already use your Windows account. Lock your PC when you step away, or say "Clean Slate protocol".
@@ -594,7 +595,7 @@ Jarvis can use any **MCP server** (the standard plug-in format used by Claude De
 - `JARVIS_OWNER` / `JARVIS_USER_NAME`: who he works for, and what he calls you ("sir", "Jake"...).
 - `JARVIS_EFFORT`: `low` is fastest; `medium` or `high` gives smarter, slower answers.
 - `JARVIS_MODEL`: the brain. `claude-haiku-5-5` is cheapest, `claude-sonnet-5-5` sits in the middle, and `claude-opus-5-5` is the most capable.
-- **Automatic step-up:** when `JARVIS_MODEL` is Haiku, a request that clearly needs real thinking ("plan my week", "compare these two laptops", "help me decide...", a long pasted text, or "think harder") uses `claude-sonnet-5-5` for that one request. The HUD shows "Thinking harder...". It's decided with free rules, not an extra AI call, and it stops once today's spend passes 60% of the daily budget. Turn it off with `JARVIS_STEP_UP=off`, or pick the smarter model with `JARVIS_STEP_UP_MODEL`.
+- **Automatic step-up:** when `JARVIS_MODEL` is Haiku, a request that clearly needs real thinking ("plan my week", "compare these two laptops", "help me decide...", a long pasted text, or "think harder") uses `claude-sonnet-5-5` for that one request. The HUD shows "Thinking harder...". It's decided with free rules, not an extra AI call, and it stops once today's spend passes 60% of the daily budget. Under each reply in the HUD, a small line shows what it cost, how much came from Claude's (cheaper) prompt cache and which model answered, e.g. `$0.0012 · 85% cached · haiku`. Instant answers say "free". `JARVIS_SHOW_COST=off` hides it, and the setup doctor warns you if the cache is saving less than it should. Turn it off with `JARVIS_STEP_UP=off`, or pick the smarter model with `JARVIS_STEP_UP_MODEL`.
 - `JARVIS_DAILY_BUDGET`, `JARVIS_HELPER_MODEL`, `JARVIS_IDLE_RESET_MINUTES`: cost controls (see [Cost](#cost)).
 - `JARVIS_VOICE`, `JARVIS_VOICE_RATE`, `JARVIS_VOICE_PITCH`: his voice, speed and depth.
 - `JARVIS_LOCAL_VOICE`, `JARVIS_LOCAL_VOICE_ENGINE`, `JARVIS_LOCAL_VOICE_NAME`: the all-local voice (see [All-local voice](#all-local-voice)).

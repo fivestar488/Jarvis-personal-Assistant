@@ -47,13 +47,14 @@ def greeting(opening=None):
         log.quiet(_e)
 
     if now.hour < 12:  # mornings: yesterday's meal log, and anything private add-ons (jarvis/local/) want to say
-        from . import meals, tools
-        try:
-            line = meals.yesterday_line()
-            if line:
-                lines.append(line)
-        except Exception as _e:
-            log.quiet(_e)
+        from . import diary, meals, tools
+        for get_line in (meals.yesterday_line, diary.morning_line):  # yesterday's meals; what was left open
+            try:
+                line = get_line()
+                if line:
+                    lines.append(line)
+            except Exception as _e:
+                log.quiet(_e)
         for ext in tools.LOCAL_EXTENSIONS:
             try:
                 line = ext.morning_line() if hasattr(ext, "morning_line") else ""

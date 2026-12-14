@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import (briefing, mcp_client, vocab, presence, captions, cliphistory, commute, config, deskcards, devices, email_watch, feeds, filesearch, focus,
-               google_tools, hologram, journal, media, meetings, memory_tidy, minutes, network, notify, packages,
+               diary, google_tools, hologram, journal, media, meetings, memory_tidy, minutes, network, notify, packages,
                perimeter, screen_agent, security, spend, spotter, standing, standup, subscriptions, suggestions,
                telegram_bot, tools, triggers, undo, vitals, wakeword, watchers, wrap)
 from .brain import Brain
@@ -49,6 +49,7 @@ async def lifespan(_app):
     meetings.start()
     watchers.start()
     memory_tidy.start()
+    diary.start()
     suggestions.deliver, suggestions.on_done = show_suggestion, suggestion_done
     suggestions.start()
     standing.run_command = lambda text: from_thread(handle_message(text, origin="standing")).result(timeout=900)
@@ -131,6 +132,11 @@ def rotate_key():
 @tools.tool("Make a new phone access key: every other device (phones, tablets) is disconnected and forgotten and has "
             "to scan the new QR code. For 'new phone key', 'rotate my key', 'I think my key leaked'.")
 def new_phone_key():
+    # Same rule as the NEW KEY button: only from this PC, so one phone (or Telegram) can't lock out the others
+    origin = current_origin["id"]
+    if client_kinds.get(origin) != "local":
+        return ("For safety, a new phone key can only be made from the PC itself, sir: say it there, or press NEW KEY "
+                "in the phone panel on the PC.")
     return rotate_key()
 
 
@@ -310,6 +316,20 @@ def summon():
         listen_on_connect = True
 
 
+def _cost_line():
+    """'$0.0012 · 85% cached · haiku' (or 'free: instant answer') for under the reply, or None if turned off."""
+    c = getattr(brain, "last_cost", None)
+    if not config.SHOW_COST or not c:
+        return None
+    if c.get("free"):
+        return f"free: {c['free']}"
+    name = next((n for n in ("haiku", "sonnet", "opus", "fable") if n in c.get("model", "")), c.get("model", ""))
+    return f"${c['usd']:.4f} · {c.get('cached', 0)}% cached · {name}"
+
+
+current_origin = {"id": None}  # who sent the request being handled now (requests run one at a time)
+
+
 async def handle_message(text, origin):
     started = time.perf_counter()
     first_word = {"sent": False}
@@ -320,6 +340,9 @@ async def handle_message(text, origin):
             await broadcast({"type": "latency", "ms": round((time.perf_counter() - started) * 1000), "origin": origin})
     _latency_hooks[origin] = mark_first_word
     async with busy:
+        current_origin["id"] = origin
+        if brain is not None:
+            brain.last_cost = None  # filled in by brain.respond; stays empty for replies that don't use it
         await broadcast({"type": "user", "text": text, "origin": origin})
         if text.lower().strip(" .!") in RESET_PHRASES:
             brain.reset()
@@ -335,9 +358,11 @@ async def handle_message(text, origin):
             else:
                 reply, spoken = await respond_streaming(text, origin)
                 if spoken:  # already spoken sentence by sentence: just show the text
-                    await broadcast({"type": "reply", "text": reply, "audio": None, "streamed": True, "origin": origin})
+                    await broadcast({"type": "reply", "text": reply, "audio": None, "streamed": True, "origin": origin,
+                                     "cost": _cost_line()})
                     return reply
-        await broadcast({"type": "reply", "text": reply, "audio": await voice_for(reply), "origin": origin})
+        await broadcast({"type": "reply", "text": reply, "audio": await voice_for(reply), "origin": origin,
+                         "cost": _cost_line()})
         hook = _latency_hooks.pop(origin, None)
         if hook:
             await hook()
@@ -660,22 +685,28 @@ async def websocket(ws: WebSocket, key: str = ""):
     client_id = uuid.uuid4().hex
     clients[client_id] = ws
     client_kinds[client_id] = devices.connection_kind(host, ws.headers)
-    await ws.send_json({"type": "hello", "id": client_id, "user": config.USER_NAME, "wake_words": config.WAKE_WORDS,
-                        "hotkey": config.HOTKEY, "activation": config.ACTIVATION_PHRASES, "clap_to_wake": config.CLAP_TO_WAKE,
-                        "activation_song": bool(config.activation_song_file()),
-                        "local_voice": local_voice_on(), "presence": presence.enabled()})
-    if minutes.active():  # a meeting is being minuted: this screen joins in
-        await ws.send_json({"type": "meeting", "on": True})
-    asyncio.create_task(send_greeting(ws))
-    while held_announcements:
-        text = held_announcements.pop(0)
-        await ws.send_json({"type": "announce", "text": text, "audio": await voice_for(text)})
-    for s in suggestions.pending():  # suggestions still waiting for an answer
-        await ws.send_json({"type": "suggestion", "id": s["id"], "text": s["text"], "routine": bool(s.get("routine"))})
     global listen_on_connect
-    if listen_on_connect:
-        listen_on_connect = False
-        await ws.send_json({"type": "listen"})
+    try:  # if the screen drops while being set up (e.g. during pairing), forget it straight away
+        await ws.send_json({"type": "hello", "id": client_id, "user": config.USER_NAME, "wake_words": config.WAKE_WORDS,
+                            "hotkey": config.HOTKEY, "activation": config.ACTIVATION_PHRASES,
+                            "clap_to_wake": config.CLAP_TO_WAKE, "activation_song": bool(config.activation_song_file()),
+                            "local_voice": local_voice_on(), "presence": presence.enabled()})
+        if minutes.active():  # a meeting is being minuted: this screen joins in
+            await ws.send_json({"type": "meeting", "on": True})
+        asyncio.create_task(send_greeting(ws))
+        while held_announcements:
+            text = held_announcements[0]
+            await ws.send_json({"type": "announce", "text": text, "audio": await voice_for(text)})
+            held_announcements.pop(0)  # only once it's really been delivered
+        for s in suggestions.pending():  # suggestions still waiting for an answer
+            await ws.send_json({"type": "suggestion", "id": s["id"], "text": s["text"], "routine": bool(s.get("routine"))})
+        if listen_on_connect:
+            await ws.send_json({"type": "listen"})
+            listen_on_connect = False
+    except Exception:
+        clients.pop(client_id, None)
+        client_kinds.pop(client_id, None)
+        return
     try:
         while True:
             event = await ws.receive_json()

@@ -659,6 +659,13 @@ function handle(ev) {
     case "announce": {
       const alert = ev.type === "announce";
       addMsg(alert ? "alert" : "jarvis", ev.text);
+      if (!alert && ev.cost) {  // what this reply cost, and how much came from the (cheaper) cache
+        const c = document.createElement("div");
+        c.className = "msg-cost";
+        c.textContent = ev.cost;
+        c.title = "What this reply cost. 'Cached' is the share that came from Claude's prompt cache, at a tenth of the price.";
+        logEl.lastElementChild?.appendChild(c);
+      }
       if (alert) logEl.lastElementChild?.classList.add(`lvl-${ev.level || "caution"}`);
       if (ev.ack) addAckButton(ev.ack);
       if (!ev.streamed) showSubtitle(ev.text);

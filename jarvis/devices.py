@@ -26,19 +26,27 @@ def pairing_on():
     return os.getenv("JARVIS_WIFI_PAIRING", "on").strip().lower() not in ("off", "0", "false", "no")
 
 
+def _write_key():
+    """Write a fresh key in one step (to a temporary file, then swapped in), so it's never read half-written."""
+    tmp = KEY_FILE.with_suffix(".tmp")
+    tmp.write_text(secrets.token_urlsafe(24))
+    os.replace(tmp, KEY_FILE)
+
+
 def access_key():
-    if not KEY_FILE.exists():
-        KEY_FILE.write_text(secrets.token_urlsafe(24))
+    if not KEY_FILE.exists() or not KEY_FILE.read_text().strip():  # missing or emptied (sync or disk problem)
+        _write_key()
     return KEY_FILE.read_text().strip()
 
 
 def key_ok(key):
-    """Timing-safe comparison, so the key can't be guessed one character at a time."""
-    return secrets.compare_digest(str(key or "").encode(), access_key().encode())
+    """Timing-safe comparison, so the key can't be guessed one character at a time. An empty key never passes."""
+    stored = access_key()
+    return bool(key) and bool(stored) and secrets.compare_digest(str(key).encode(), stored.encode())
 
 
 def new_key():
-    KEY_FILE.write_text(secrets.token_urlsafe(24))
+    _write_key()
     with _lock:
         _save({})
     return access_key()

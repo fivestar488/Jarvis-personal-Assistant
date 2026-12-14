@@ -237,6 +237,8 @@ class Brain:
         self.messages = []
         self.on_status = on_status or (lambda text: None)
         self.last_active = time.monotonic()
+        self.outside = None  # outside text (an email, a page...) read earlier in this conversation, if any
+        self.last_cost = None  # what the last reply cost: {"usd", "cached" (share of input from the cache), "model"}
         self.local = local_brain.LocalBrain()  # free mode (JARVIS_BRAIN=local or auto)
         if local_brain.expect_local() or (config.BRAIN == "auto" and spend.over_budget()):
             self.local.prepare()  # load it now, in the background, so the first question isn't slow
@@ -246,12 +248,14 @@ class Brain:
         exchanges. Used after a long idle, when the whole history would otherwise be re-sent at full price."""
         self.system = build_system_prompt(self.mode)
         self.messages = []
+        self.outside = None
 
     def reset(self):
         """NEW SESSION: forget the conversation (including the saved copy). Long-term memories are kept."""
         clear_recent()
         self.system = build_system_prompt(self.mode)  # picks up anything remembered this session
         self.messages = []
+        self.outside = None
         self.local.reset()
 
     def _use_local(self):
@@ -278,6 +282,7 @@ class Brain:
         """Like ask(), but turns API problems into something Jarvis can say. Simple requests (the time, sums,
         timers, routines...) are answered for free without calling Claude. on_text: see ask()."""
         tools.new_turn()
+        self.last_cost = {"usd": 0.0, "free": "instant answer"}
         try:
             quick_reply = quick.answer(text)
         except Exception:
@@ -290,6 +295,7 @@ class Brain:
             save_exchange(text, quick_reply)
             return quick_reply
         if self._use_local():
+            self.last_cost = {"usd": 0.0, "free": "offline model"}
             return self._answer_locally(text, on_text)
         # Idle for a while: the prompt cache has long expired, so re-sending the old conversation would cost
         # full price for every token of it. Start fresh instead (he still has the saved recent exchanges).
@@ -330,7 +336,9 @@ class Brain:
         """Send one user request; returns Jarvis's final spoken/printed reply.
         on_text(piece): if given, the reply is streamed and each piece of text is passed on as it's written (so the
         HUD can start speaking the first sentence early); on_text(None) marks the end of each step."""
-        tools.new_turn()  # the prompt-injection guard starts fresh for each request
+        tools.new_turn()  # the prompt-injection guard starts fresh for each request...
+        if self.outside:  # ...unless outside text read earlier is still in this conversation
+            tools.mark_read(f"{self.outside} earlier in this conversation")
         notable = callbacks()  # today's notable moments, for an occasional callback ("third coffee today, sir")
         self.messages.append({"role": "user", "content": text if not notable else
                               f"{text}\n\n(Background for an occasional callback, only if it fits naturally: {notable}.)"})
@@ -340,6 +348,7 @@ class Brain:
         if stepped_up:
             self.on_status("Thinking harder...")
         web_tools, betas, fallbacks = model_options(model)
+        cost = self.last_cost = {"usd": 0.0, "input": 0, "cache_read": 0, "model": model}
         for _ in range(MAX_STEPS):
             request = dict(
                 model=model,
@@ -362,8 +371,16 @@ class Brain:
                 on_text(None)
             else:
                 response = self.client.beta.messages.create(**request)
-            spend.record(response.model or model, response.usage, "chat")
+            cost["usd"] += spend.record(response.model or model, response.usage, "chat")
+            u = response.usage
+            read = getattr(u, "cache_read_input_tokens", 0) or 0
+            cost["cache_read"] += read
+            cost["input"] += (getattr(u, "input_tokens", 0) or 0) + read + (getattr(u, "cache_creation_input_tokens", 0) or 0)
+            cost["cached"] = round(100 * cost["cache_read"] / cost["input"]) if cost["input"] else 0
             self.messages.append({"role": "assistant", "content": response.content})
+            # web search / fetch (checked before anything else, so a paused search still counts)
+            if any(b.type == "server_tool_use" and "web" in b.name for b in response.content):
+                tools.mark_read(tools.READS_OUTSIDE["web"])
 
             if response.stop_reason == "refusal":
                 return "I'm afraid I can't help with that one."
@@ -372,14 +389,14 @@ class Brain:
             if response.stop_reason != "tool_use":
                 return "".join(b.text for b in response.content if b.type == "text").strip()
 
-            if any(b.type == "server_tool_use" and "web" in b.name for b in response.content):  # web search / fetch
-                tools.mark_read(tools.READS_OUTSIDE["web"])
             results = []
             for block in response.content:
                 if block.type != "tool_use":
                     continue
                 self.on_status(f"{block.name}({_short(block.input)})")
                 content, is_error = tools.run(block.name, block.input)
+                if tools.turn["read"]:
+                    self.outside = tools.turn["read"]
                 results.append({"type": "tool_result", "tool_use_id": block.id, "content": content, "is_error": is_error})
             self.messages.append({"role": "user", "content": results})
 
