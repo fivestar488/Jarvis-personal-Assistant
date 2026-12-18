@@ -131,6 +131,16 @@ def answer(text):
         return None
     now = dt.datetime.now()
 
+    # Guest / demo mode on and off; while it's on, no instant answers (some read his reminders or notes)
+    from . import demo_mode
+    m = re.fullmatch(r"(?:turn |switch |put )?(on |off )?(?:the )?(?:demo|guest) mode( on| off)?|"
+                     r"(start|stop|end|exit|leave|enter) (?:the )?(?:demo|guest) mode", t)
+    if m:
+        off = "off" in ((m.group(1) or "") + (m.group(2) or "")) or (m.group(3) or "") in ("stop", "end", "exit", "leave")
+        return demo_mode.demo_mode(not off)
+    if demo_mode.active():
+        return None
+
     # His own trigger phrases from data/triggers.txt: "movie night"
     from . import triggers
     steps = triggers.match(t)

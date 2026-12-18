@@ -48,10 +48,18 @@ def load_recent():
 
 
 def save_exchange(you, jarvis):
-    from . import privacy
+    from . import demo_mode, privacy
+    if demo_mode.active():  # a guest's conversation isn't his: not saved, not in the diary
+        return
     you, jarvis = privacy.redact(you), privacy.redact(jarvis)  # the saved copy never keeps secrets
-    recent = load_recent() + [{"time": f"{dt.datetime.now():%a %d %b %H:%M}", "you": you, "jarvis": jarvis}]
+    entry = {"time": f"{dt.datetime.now():%a %d %b %H:%M}", "you": you, "jarvis": jarvis}
+    recent = load_recent() + [entry]
     RECENT_FILE.write_text(json.dumps(recent[-RECENT_KEEP:], indent=1, ensure_ascii=False), encoding="utf-8")
+    try:  # the nightly diary's own copy: kept for two days, not wiped by "new session"
+        from . import diary
+        diary.keep(entry)
+    except Exception as _e:
+        log.quiet(_e)
 
 
 def clear_recent():
@@ -150,14 +158,23 @@ def _situation():
     return ""
 
 
+DEMO_NOTE = ("\n\nDEMO MODE IS ON: he's showing you to a guest or recording a demo. Never reveal anything personal "
+             "about him (names, emails, calendar, plans, places, money). Only your harmless tools work; if asked for "
+             "something private, say politely that it's off in demo mode. Show off: holograms, weather, news, "
+             "pictures, music.")
+
+
 def build_system_prompt(mode):
+    from . import demo_mode
+    if demo_mode.active():  # no memories, no recent conversation
+        return _base_prompt(mode, "(hidden: demo mode)", STYLES[mode], recent="(hidden: demo mode)") + DEMO_NOTE
     facts = tools.load_memory()
     memory = "\n".join(f"- {f}" for f in facts) if facts else "(nothing yet)"
     style = STYLES[mode]
     return _base_prompt(mode, memory, style) + tools.more_tools_note()
 
 
-def _base_prompt(mode, memory, style):
+def _base_prompt(mode, memory, style, recent=None):
     return f"""You are JARVIS, {config.OWNER_NAME}'s personal AI assistant, running on his Windows PC, in the spirit of Tony Stark's JARVIS: \
 calm, capable, quietly witty, and loyal. Address him as "{config.USER_NAME}" now and then, not every sentence.
 
@@ -226,7 +243,10 @@ Things you remember about the user:
 
 Your most recent conversation with him, from before you were last restarted (continue naturally from it if he refers \
 back to it; don't bring it up otherwise):
-{_recent_for_prompt()}"""
+{recent if recent is not None else _recent_for_prompt()}"""
+
+
+EARLIER = " earlier in this conversation"
 
 
 class Brain:
@@ -238,10 +258,16 @@ class Brain:
         self.on_status = on_status or (lambda text: None)
         self.last_active = time.monotonic()
         self.outside = None  # outside text (an email, a page...) read earlier in this conversation, if any
+        self.demo = False  # demo mode when the conversation started (a change starts a fresh one)
         self.last_cost = None  # what the last reply cost: {"usd", "cached" (share of input from the cache), "model"}
         self.local = local_brain.LocalBrain()  # free mode (JARVIS_BRAIN=local or auto)
         if local_brain.expect_local() or (config.BRAIN == "auto" and spend.over_budget()):
             self.local.prepare()  # load it now, in the background, so the first question isn't slow
+
+    def _remember_outside(self):
+        """Outside text was read in this request: keep the guard on for the rest of the conversation."""
+        if tools.turn["read"]:
+            self.outside = tools.turn["read"].removesuffix(EARLIER)
 
     def fresh_start(self):
         """Start a new conversation but keep continuity: the system prompt carries memories and the saved recent
@@ -282,6 +308,10 @@ class Brain:
         """Like ask(), but turns API problems into something Jarvis can say. Simple requests (the time, sums,
         timers, routines...) are answered for free without calling Claude. on_text: see ask()."""
         tools.new_turn()
+        from . import demo_mode
+        if demo_mode.active() != self.demo:  # demo mode switched: forget the conversation, rebuild the prompt
+            self.demo = demo_mode.active()
+            self.fresh_start()
         self.last_cost = {"usd": 0.0, "free": "instant answer"}
         try:
             quick_reply = quick.answer(text)
@@ -338,7 +368,7 @@ class Brain:
         HUD can start speaking the first sentence early); on_text(None) marks the end of each step."""
         tools.new_turn()  # the prompt-injection guard starts fresh for each request...
         if self.outside:  # ...unless outside text read earlier is still in this conversation
-            tools.mark_read(f"{self.outside} earlier in this conversation")
+            tools.mark_read(f"{self.outside}{EARLIER}")
         notable = callbacks()  # today's notable moments, for an occasional callback ("third coffee today, sir")
         self.messages.append({"role": "user", "content": text if not notable else
                               f"{text}\n\n(Background for an occasional callback, only if it fits naturally: {notable}.)"})
@@ -381,6 +411,7 @@ class Brain:
             # web search / fetch (checked before anything else, so a paused search still counts)
             if any(b.type == "server_tool_use" and "web" in b.name for b in response.content):
                 tools.mark_read(tools.READS_OUTSIDE["web"])
+                self._remember_outside()
 
             if response.stop_reason == "refusal":
                 return "I'm afraid I can't help with that one."
@@ -395,8 +426,7 @@ class Brain:
                     continue
                 self.on_status(f"{block.name}({_short(block.input)})")
                 content, is_error = tools.run(block.name, block.input)
-                if tools.turn["read"]:
-                    self.outside = tools.turn["read"]
+                self._remember_outside()
                 results.append({"type": "tool_result", "tool_use_id": block.id, "content": content, "is_error": is_error})
             self.messages.append({"role": "user", "content": results})
 

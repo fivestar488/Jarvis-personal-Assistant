@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import (briefing, mcp_client, vocab, presence, captions, cliphistory, commute, config, deskcards, devices, email_watch, feeds, filesearch, focus,
-               diary, google_tools, hologram, journal, media, meetings, memory_tidy, minutes, network, notify, packages,
+               demo_mode, diary, google_tools, hologram, journal, media, meetings, memory_tidy, minutes, network, notify, packages,
                perimeter, screen_agent, security, spend, spotter, standing, standup, subscriptions, suggestions,
                telegram_bot, tools, triggers, undo, vitals, wakeword, watchers, wrap)
 from .brain import Brain
@@ -95,7 +95,10 @@ def check_key(key):
 
 @app.middleware("http")
 async def wifi_pairing(request: Request, call_next):
-    """Over plain Wi-Fi, the API only answers devices that were approved on the PC."""
+    """Over plain Wi-Fi, the API only answers devices that were approved on the PC. And every request must be
+    addressed to a name Jarvis expects, from a page Jarvis expects (the DNS-rebinding guard in devices.py)."""
+    if not devices.host_ok(request.headers.get("host")) or not devices.origin_ok(request.headers.get("origin")):
+        return JSONResponse({"error": "Unexpected host or origin."}, status_code=403)
     if request.url.path.startswith("/api/") and not devices.ip_paired(request.client.host if request.client else ""):
         return JSONResponse({"error": "This device needs approving on the PC first."}, status_code=403)
     return await call_next(request)
@@ -275,11 +278,19 @@ class HudInterface:
 
     def announce(self, text, ack=None, level="caution"):
         async def send():
-            if not clients:
-                held_announcements.append(text)  # delivered when a screen next connects
+            if not clients or demo_mode.active():
+                held_announcements.append(text)  # delivered when a screen next connects, or demo mode ends
                 return
             await broadcast({"type": "announce", "text": text, "audio": await voice_for(text, level), "ack": ack,
                              "level": level})
+        from_thread(send())
+
+    def flush_held(self):
+        """Demo mode ended: show the alerts that were held back."""
+        async def send():
+            while held_announcements and clients:
+                text = held_announcements.pop(0)
+                await broadcast({"type": "announce", "text": text, "audio": await voice_for(text)})
         from_thread(send())
 
     def hud(self, event):
@@ -408,7 +419,8 @@ def telegram_message(text):
 def show_suggestion(s):
     """A new proactive suggestion (from its background thread): a card on every screen with Approve / Dismiss,
     the same in Telegram, and a phone notification that opens the HUD."""
-    from_thread(broadcast({"type": "suggestion", "id": s["id"], "text": s["text"], "routine": bool(s.get("routine"))}))
+    if not demo_mode.active():  # (still waiting in Telegram and on the phone; the screen gets it when it reconnects)
+        from_thread(broadcast({"type": "suggestion", "id": s["id"], "text": s["text"], "routine": bool(s.get("routine"))}))
     telegram_bot.offer_suggestion(s)
     threading.Thread(target=notify.push, args=("Suggestion", s["text"]), daemon=True).start()
 
@@ -664,6 +676,9 @@ async def stats(key: str):
 @app.websocket("/ws")
 async def websocket(ws: WebSocket, key: str = ""):
     await ws.accept()
+    if not devices.host_ok(ws.headers.get("host")) or not devices.origin_ok(ws.headers.get("origin")):
+        await ws.close(code=4003)
+        return
     if not devices.key_ok(key):
         await ws.close(code=4003)
         return
@@ -690,16 +705,23 @@ async def websocket(ws: WebSocket, key: str = ""):
         await ws.send_json({"type": "hello", "id": client_id, "user": config.USER_NAME, "wake_words": config.WAKE_WORDS,
                             "hotkey": config.HOTKEY, "activation": config.ACTIVATION_PHRASES,
                             "clap_to_wake": config.CLAP_TO_WAKE, "activation_song": bool(config.activation_song_file()),
-                            "local_voice": local_voice_on(), "presence": presence.enabled()})
+                            "local_voice": local_voice_on(), "presence": presence.enabled(),
+                            "demo": demo_mode.active()})
         if minutes.active():  # a meeting is being minuted: this screen joins in
             await ws.send_json({"type": "meeting", "on": True})
-        asyncio.create_task(send_greeting(ws))
-        while held_announcements:
-            text = held_announcements[0]
-            await ws.send_json({"type": "announce", "text": text, "audio": await voice_for(text)})
-            held_announcements.pop(0)  # only once it's really been delivered
-        for s in suggestions.pending():  # suggestions still waiting for an answer
-            await ws.send_json({"type": "suggestion", "id": s["id"], "text": s["text"], "routine": bool(s.get("routine"))})
+        if not demo_mode.active():  # in demo mode, nothing private on a new screen (no agenda, alerts, suggestions)
+            asyncio.create_task(send_greeting(ws))
+            held = held_announcements[:]  # take them all at once: another screen connecting now gets none twice
+            held_announcements.clear()
+            for i, text in enumerate(held):
+                try:
+                    await ws.send_json({"type": "announce", "text": text, "audio": await voice_for(text)})
+                except Exception:
+                    held_announcements[:0] = held[i:]  # not delivered: keep them for the next screen
+                    raise
+            for s in suggestions.pending():  # suggestions still waiting for an answer
+                await ws.send_json({"type": "suggestion", "id": s["id"], "text": s["text"],
+                                    "routine": bool(s.get("routine"))})
         if listen_on_connect:
             await ws.send_json({"type": "listen"})
             listen_on_connect = False

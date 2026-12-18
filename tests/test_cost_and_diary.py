@@ -68,3 +68,42 @@ def test_morning_line_mentions_yesterdays_open_items(monkeypatch):
     assert diary.morning_line() == "Still open from yesterday: reply to the landlord and book the dentist."
     diary.STATE_FILE.write_text(json.dumps({"day": "2020-01-01", "open": ["x"]}))
     assert diary.morning_line() == ""
+
+
+def test_web_search_keeps_the_guard_on_for_the_next_request(monkeypatch):
+    from jarvis import tools
+    web = NS(type="server_tool_use", name="web_search")
+    replies = iter([NS(stop_reason="end_turn", model="claude-haiku-5-5", usage=_usage(10, 0), content=[web])])
+    b = brain.Brain.__new__(brain.Brain)
+    b.messages, b.system, b.mode, b.outside = [], "", "text", None
+    b.on_status = lambda t: None
+    b.client = NS(beta=NS(messages=NS(create=lambda **k: next(replies))))
+    monkeypatch.setattr(brain, "callbacks", lambda: "")
+    b.ask("search the web for something")
+    assert b.outside == tools.READS_OUTSIDE["web"]
+    tools.mark_read(b.outside + brain.EARLIER)
+    b._remember_outside()
+    assert b.outside == tools.READS_OUTSIDE["web"]  # doesn't grow "earlier in this conversation" every turn
+
+
+def test_failed_diary_is_not_retried_all_day(monkeypatch, tmp_path):
+    import anthropic
+    monkeypatch.setattr(config, "DAILY_NOTES_FOLDER", str(tmp_path))
+    day = dt.date.today() - dt.timedelta(days=1)
+    monkeypatch.setattr(brain, "load_recent", lambda: [{"time": f"{day:%a %d %b} 10:00", "you": "hi", "jarvis": "hello"}])
+    bad = NS(stop_reason="max_tokens", model="claude-haiku-5-5", usage=_usage(10, 0), content=[])
+    monkeypatch.setattr(anthropic, "Anthropic", lambda: NS(messages=NS(create=lambda **k: bad)))
+    assert "failed" in diary.write(force=True)
+    assert diary.write() == "Already written."  # the day counts as done
+
+
+def test_diary_keeps_the_day_after_new_session(monkeypatch):
+    diary.BUFFER_FILE.unlink(missing_ok=True)
+    brain.save_exchange("book the dentist", "Noted.")
+    brain.clear_recent()  # what "new session" does
+    assert "book the dentist" in diary._material(dt.date.today())
+
+
+def test_read_diary_counts_as_outside_text():
+    from jarvis import tools
+    assert "read_diary" in tools.READS_OUTSIDE

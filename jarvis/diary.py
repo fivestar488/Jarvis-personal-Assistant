@@ -16,6 +16,8 @@ from . import config, dailynote, log, privacy
 from .tools import I, tool
 
 STATE_FILE = config.DATA_DIR / "diary.json"
+BUFFER_FILE = config.DATA_DIR / "diary_buffer.json"  # the day's exchanges, kept even after "new session"
+_first_pass = threading.Event()  # set once the startup check has written (or skipped) yesterday's diary
 FROM_HOUR = 3
 _loop = None
 
@@ -38,12 +40,30 @@ def _state():
         return {}
 
 
+def _buffer():
+    try:
+        return json.loads(BUFFER_FILE.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return []
+
+
+def keep(entry):
+    """Called for every saved exchange (already redacted). Keeps today's and yesterday's, at most 300."""
+    days = {f"{dt.date.today() - dt.timedelta(days=n):%a %d %b}" for n in (0, 1)}
+    kept = [e for e in _buffer() if str(e.get("time", ""))[:10] in days] + [entry]
+    BUFFER_FILE.write_text(json.dumps(kept[-300:], ensure_ascii=False), encoding="utf-8")
+
+
 def _material(day):
     """What happened on `day`: the saved exchanges from that day and that day's note, secrets blanked out."""
     from . import brain
     stamp = f"{day:%a %d %b}"
-    talk = [f"[{e['time'][-5:]}] He: {e['you']}\n  Jarvis: {e['jarvis'][:400]}" for e in brain.load_recent()
-            if str(e.get("time", "")).startswith(stamp)]
+    seen, talk = set(), []
+    for e in _buffer() + brain.load_recent():
+        key = (e.get("time"), e.get("you"))
+        if str(e.get("time", "")).startswith(stamp) and key not in seen:
+            seen.add(key)
+            talk.append(f"[{e['time'][-5:]}] He: {e['you']}\n  Jarvis: {e['jarvis'][:400]}")
     note_file = dailynote._file(day)
     note = note_file.read_text(encoding="utf-8") if note_file.exists() else ""
     note = "\n".join(l for l in note.splitlines() if l.startswith("- "))  # his lines, not an earlier diary
@@ -80,9 +100,12 @@ def write(day=None, force=False):
         system=PROMPT.format(owner=config.OWNER_NAME, day=f"{day:%A %d %B}"),
         messages=[{"role": "user", "content": material}])
     spend.record(response.model or config.HELPER_MODEL, response.usage, "diary")
-    if response.stop_reason != "end_turn":
-        return "Skipped: the diary didn't finish."
-    result = json.loads(next(b.text for b in response.content if b.type == "text"))
+    try:  # a failed attempt counts as done for the day, so the same paid call isn't repeated every 30 minutes
+        if response.stop_reason != "end_turn":
+            raise ValueError("didn't finish")
+        result = json.loads(next(b.text for b in response.content if b.type == "text"))
+    except (ValueError, StopIteration, KeyError) as e:
+        return done(f"Skipped: the diary failed ({e}).")
     entry = " ".join(result["entry"].split())
     open_items = [o.strip() for o in result["open"] if o.strip()][:3]
     path = dailynote._file(day)
@@ -98,6 +121,9 @@ def write(day=None, force=False):
 
 def morning_line():
     """For the morning greeting: yesterday's unfinished items, if the diary found any."""
+    yesterday = (dt.date.today() - dt.timedelta(days=1)).isoformat()
+    if config.DIARY and _loop and _state().get("day") != yesterday and dt.datetime.now().hour >= FROM_HOUR:
+        _first_pass.wait(25)  # Jarvis just started and is writing it right now: give it a moment
     state = _state()
     if state.get("day") != (dt.date.today() - dt.timedelta(days=1)).isoformat() or not state.get("open"):
         return ""
@@ -120,6 +146,7 @@ def start():
                     write()
             except Exception as _e:
                 log.quiet(_e)
+            _first_pass.set()
             time.sleep(30 * 60)
 
     _loop = threading.Thread(target=loop, daemon=True, name="diary")

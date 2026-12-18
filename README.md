@@ -191,6 +191,15 @@ If something in Beta or Experimental misbehaves, the setup doctor ("check my set
 - Jarvis looks at the screen and works out the clicks. Before every click or keystroke the mouse moves to the spot and the approval pop-up asks you; "no" stops the task.
 - It's capped at 15 rounds and about 40 cents per task. It won't type passwords or card numbers, pay for anything, or send messages.
 
+**Guest / demo mode**
+- "Demo mode on" (or "guest mode on") before showing Jarvis to a friend, screen-sharing or recording a video. "Demo mode off" when you're done.
+- While it's on:
+  - Jarvis starts a fresh conversation without your memories or recent chats.
+  - Only harmless tools work: time, weather, news, holograms, pictures, music and the screen tools. Email, calendar, files, notes, reminders and commands are refused, and that's enforced in the code.
+  - Alerts are held back until the demo ends.
+  - The HUD clears the conversation, hides the agenda and activity panels, and shows a DEMO MODE badge.
+- It's for showing off safely, not a lock: anyone at the PC can turn it off. A restart always comes back in normal mode.
+
 **Show me where**
 - "Where do I turn on dark mode?", "show me how to add a printer", "teach me how to make a chart in Excel".
 - Jarvis looks at the screen and draws a ring around the right spot, with a short label ("Click here", "Type: ..."). He never clicks or types anything himself: you do each step, then say "next" and he looks again. Say "stop" to end the lesson.
@@ -227,7 +236,7 @@ If something in Beta or Experimental misbehaves, the setup doctor ("check my set
 
 **Notes, journal, standups and wrap-ups**
 - **Daily notes:** "capture: call the bank about the card" adds a timestamped line to today's Markdown file in `Documents\Jarvis Daily Notes`, ready for Obsidian. "Ask my files" finds them too. "What's in today's note?" reads it back.
-- **Nightly diary:** each night Jarvis writes a few lines about your day (what you worked on, what was decided, what's still open) at the end of that day's note. The next morning's greeting mentions anything left open ("Still open from yesterday: ..."). Ask "what did I decide last week?" and he reads the diary back. It costs about one cheap AI call a day, and none on days with nothing to write. `JARVIS_DIARY=off` turns it off.
+- **Nightly diary:** each night Jarvis writes a few lines about your day (what you worked on, what was decided, what's still open) at the end of that day's note. The next morning's greeting mentions anything left open ("Still open from yesterday: ..."). Ask "what did I decide last week?" and he reads the diary back. It costs about one cheap AI call a day, and none on days with nothing to write. The diary keeps its own two-day copy of your conversations, so saying "new session" doesn't leave that day's entry empty. `JARVIS_DIARY=off` turns it off.
 - **"What was I doing?":** an opt-in journal ("start my journal"). Once a minute it notes the app and window title you're in, on your PC only. "What was I working on Tuesday afternoon?" turns it into a summary.
 - **Standups and recaps:** "give me my standup" writes Yesterday / Today / Blockers from your journal, calendar and daily note, and copies it to the clipboard.
   - "What did I get done today?" gives a short recap.
@@ -445,6 +454,7 @@ Jarvis can control your PC, so it's built to keep that power in your hands. The 
 **Who can reach Jarvis**
 - **Access key:** a long random key is needed for everything. It's checked with a timing-safe comparison, so it can't be guessed one character at a time. Another website on your PC can't talk to Jarvis because it doesn't know the key.
 - **New devices on plain Wi-Fi** must be approved once, on the PC or in Telegram, before they can do anything. Tailscale and the PC itself don't need approval. `JARVIS_WIFI_PAIRING=off` turns this off. **Tailscale is the safest option.**
+- **Booby-trapped websites:** a web page can try to reach Jarvis through your own browser by making its web address point at your PC (a "DNS rebinding" trick). On top of the key, Jarvis only answers requests addressed to this PC, an IP address or your Tailscale name, and only from the HUD itself, apps or the Jarvis browser extension. Other names can be added with `JARVIS_ALLOWED_HOSTS`, and `JARVIS_HOST_CHECK=off` turns this off.
 - **If the key leaks:** say "new phone key", or press **NEW KEY** in the phone panel on the PC. Jarvis makes a fresh key, forgets every approved device and disconnects everything except the PC.
 
 **What Jarvis will do without asking**

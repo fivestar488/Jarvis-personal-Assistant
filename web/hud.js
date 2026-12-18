@@ -627,6 +627,7 @@ function handle(ev) {
       hasActivationSong = !!ev.activation_song;
       clapToWake = ev.clap_to_wake !== false;
       if (ev.local_voice) useLocalEars();
+      document.body.classList.toggle("demo", !!ev.demo);
       if (typeof Holo !== "undefined") Holo.handle({ type: "holo", action: "presence", on: !!ev.presence });
       if (ev.hotkey && canListen) micBtn.title = `Push to talk (or press ${ev.hotkey.toUpperCase()} in any app)`;
       addActivity("Secure uplink established.", true);
@@ -684,6 +685,10 @@ function handle(ev) {
     case "privacy":  // presence: someone else sat down while you're away, so the private panels are hidden
       document.body.classList.toggle("private-hide", !!ev.hide);
       if (ev.hide) addActivity("Someone else is at the desk: private panels hidden until you're back.", true);
+      break;
+    case "demo":  // guest / demo mode: clear the conversation off the screen, hide the private panels
+      document.body.classList.toggle("demo", !!ev.on);
+      if (ev.on) logEl.replaceChildren();
       break;
     case "local_voice":  // "all local voice on/off": listen with Whisper on the PC instead of the browser's service
       if (ev.on) useLocalEars();

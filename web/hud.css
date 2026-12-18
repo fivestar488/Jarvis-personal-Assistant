@@ -1055,3 +1055,9 @@ body.holodesk.labels-on #desk-labels { display: block; }
 
 /* what each reply cost (JARVIS_SHOW_COST) */
 .msg .msg-cost { margin-top: 4px; font-size: 10px; letter-spacing: .06em; color: var(--muted); opacity: .8; }
+
+/* guest / demo mode: private panels hidden, and a badge so you know it's on */
+body.demo [data-card="agenda"] > :not(:first-child), body.demo [data-card="activity"] > :not(:first-child) { visibility: hidden; }
+body.demo::before { content: "DEMO MODE"; position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 9999;
+  padding: 3px 12px; border: 1px solid var(--cyan); border-radius: 3px; font-family: var(--hud-font); font-size: 11px;
+  letter-spacing: .3em; color: var(--cyan); background: rgba(0, 0, 0, .55); pointer-events: none; }

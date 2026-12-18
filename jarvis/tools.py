@@ -65,6 +65,9 @@ TOOL_SEARCH = {"type": "tool_search_tool_bm25_20251119", "name": "tool_search_to
 
 def tool_list():
     """The tools for a Claude request: the everyday ones in full, everything else found by tool search."""
+    from . import demo_mode
+    if demo_mode.active():  # guest / demo mode: only the harmless tools, all in full
+        return [t["schema"] for n, t in TOOLS.items() if demo_mode.allowed(n)]
     if os.getenv("JARVIS_TOOL_SEARCH", "on").strip().lower() in ("off", "0", "false", "no"):
         return schemas()
     core = [t["schema"] for n, t in TOOLS.items() if n in CORE_TOOLS]
@@ -93,7 +96,8 @@ READS_OUTSIDE = {
     "packages": "shipping emails", "subscriptions": "receipt emails", "put_on_desk": "the screen",
     "scan_desk": "a scanned page", "situation_report": "emails", "standup": "window titles",
     "activity_journal": "window titles", "web": "a web page", "reply_options": "a message from someone else",
-    "show_me_where": "the screen", "teach_next": "the screen"}
+    "show_me_where": "the screen", "teach_next": "the screen",
+    "read_diary": "a diary written from outside text"}
 ACTS = {"type_text", "press_keys", "write_file", "open_url", "open_path", "open_application", "set_clipboard",
         "save_routine", "delete_routine", "run_routine", "remember", "forget", "gmail_draft", "gmail_mark_read",
         "calendar_create_event", "add_watcher", "remove_watcher", "standing_orders", "set_reminder", "do_on_screen",
@@ -126,7 +130,9 @@ def run(name, args):
     """Run a tool. Returns (content, is_error)."""
     if name not in TOOLS:
         return f"Unknown tool: {name}", True
-    from . import privacy
+    from . import demo_mode, privacy
+    if not demo_mode.allowed(name):  # enforced here, whatever the AI asks for
+        return "Not available in demo mode: it could show his private things. Say so briefly.", True
     blocked = _guard(name, args)
     if blocked:
         return blocked, True
@@ -738,7 +744,7 @@ from . import (boards, cliphistory, commute, credit, dailynote, desktop, filesea
                planner, pointer, protocols, routines, scanner, security, spend, spotify_tools, standing,
                subscriptions, tour, trips, tutor, undo, vitals, wakeword, watchers, wrap,
                autostart, deskcards, designed_voice, mcp_client, media, presence, screen_agent, spotter, standup,
-               triggers, reply_coach, teach, diary)  # (importing them registers their tools)
+               triggers, reply_coach, teach, diary, demo_mode)  # (importing them registers their tools)
 
 
 def _load_local_extensions():

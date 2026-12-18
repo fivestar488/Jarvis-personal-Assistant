@@ -52,6 +52,58 @@ def new_key():
     return access_key()
 
 
+# ---- DNS-rebinding guard ----
+# A web page can make a domain it owns point at your PC (127.0.0.1) and then talk to Jarvis "from the inside". The
+# access key already stops it, but as a second lock Jarvis only answers requests addressed to a name it expects:
+# this PC (localhost, its own name), an IP address, or your Tailscale name (*.ts.net). Other names in
+# JARVIS_ALLOWED_HOSTS (comma-separated). JARVIS_HOST_CHECK=off turns this off.
+EXTENSION_SCHEMES = ("chrome-extension", "moz-extension", "extension", "edge-extension")
+
+
+def host_check_on():
+    return os.getenv("JARVIS_HOST_CHECK", "on").strip().lower() not in ("off", "0", "false", "no")
+
+
+def _strip_port(host):
+    host = (host or "").strip().lower()
+    if host.startswith("["):  # [::1]:8765
+        return host[1:host.find("]")] if "]" in host else host
+    return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+
+
+def host_ok(host_header):
+    """Is this Host header one Jarvis expects? (An empty one is allowed: it can't be a rebinding attack.)"""
+    if not host_check_on():
+        return True
+    name = _strip_port(host_header).rstrip(".")
+    if not name:
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True  # rebinding needs a domain name, so plain addresses are fine
+    except ValueError:
+        pass
+    import socket
+    pc = socket.gethostname().lower()
+    extra = {h.strip().lower() for h in os.getenv("JARVIS_ALLOWED_HOSTS", "").split(",") if h.strip()}
+    return (name in {"localhost", pc, f"{pc}.local", f"{pc}.lan", f"{pc}.home"} | extra
+            or name.endswith(".localhost") or name.endswith(".ts.net"))
+
+
+def origin_ok(origin):
+    """Is this browser Origin allowed? No origin (apps, scripts) and Jarvis's browser extension are; a web page is
+    only if it's served from an expected host (i.e. the HUD itself)."""
+    if not host_check_on() or not origin:
+        return True
+    from urllib.parse import urlsplit
+    parts = urlsplit(origin)
+    if parts.scheme in EXTENSION_SCHEMES:
+        return True
+    if parts.scheme not in ("http", "https"):
+        return False  # "null" (a local file or sandboxed frame) and anything odd
+    return host_ok(parts.netloc)
+
+
 def kind(host):
     """'local' (this PC), 'tailscale' (encrypted tunnel), or 'wifi' (plain network: needs pairing)."""
     try:
